@@ -3,23 +3,27 @@ import Link from 'next/link'
 import { Refresco } from '@/componentes/admin/refresco'
 import { PanelTurno } from '@/componentes/admin/panel-turno'
 import { Insignia } from '@/componentes/admin/piezas'
-import { bloqueos, configuracion, horarios } from '@/lib/catalogo'
+import { bloqueos, configuracion, consultorios, horarios } from '@/lib/catalogo'
 import { ocupadosDelDia } from '@/lib/disponibilidad'
 import { aHora, aMinutos, ahora, DIAS, diaSemana, duracion, esFecha, fechaCorta, fechaLarga, hoy, lunesDe, mayuscula, sumarDias } from '@/lib/fechas'
-import type { Bloqueo, Horario, Turno } from '@/lib/tipos'
+import { exigirSesion } from '@/lib/sesion'
+import type { Bloqueo, Consultorio, Horario, Turno } from '@/lib/tipos'
 import { turnoPorId, turnosEntre } from '@/lib/turnos'
 import { whatsappConectado } from '@/lib/whatsapp-publico'
 
 export default async function Agenda({ searchParams }: PageProps<'/admin'>) {
+  const { odontologo_id: od } = await exigirSesion()
   const p = await searchParams
   const fecha = esFecha(p.fecha) ? p.fecha : hoy()
   const semana = p.vista === 'semana'
   const [desde, hasta] = semana ? [lunesDe(fecha), sumarDias(lunesDe(fecha), 6)] : [fecha, fecha]
-  const [turnos, hs, bs, pendientes, elegido, wa, cfg] = await Promise.all([
-    turnosEntre(desde, hasta), horarios(), bloqueos(desde, hasta),
-    turnosEntre(hoy(), sumarDias(hoy(), 400)).then((x) => x.filter((t) => t.estado === 'pendiente')),
-    p.turno ? turnoPorId(Number(p.turno)) : null, whatsappConectado(), configuracion(),
+  const [turnos, hs, bs, pendientes, elegido, wa, cfg, todos] = await Promise.all([
+    turnosEntre(od, desde, hasta), horarios(od), bloqueos(od, desde, hasta),
+    turnosEntre(od, hoy(), sumarDias(hoy(), 400)).then((x) => x.filter((t) => t.estado === 'pendiente')),
+    p.turno ? turnoPorId(od, Number(p.turno)) : null, whatsappConectado(od), configuracion(od), consultorios(od),
   ])
+  // El nombre del consultorio solo se muestra si hay más de uno.
+  const cs = todos.filter((c) => c.activo).length > 1 ? todos : []
   const ir = (f: string, v = semana) => `/admin?fecha=${f}${v ? '&vista=semana' : ''}`
   const salto = semana ? 7 : 1
   const actual = semana ? lunesDe(hoy()) === desde : fecha === hoy()
@@ -51,10 +55,10 @@ export default async function Agenda({ searchParams }: PageProps<'/admin'>) {
       )}
 
       {semana
-        ? <Semana desde={desde} turnos={turnos} hs={hs} bs={bs} />
+        ? <Semana desde={desde} turnos={turnos} hs={hs} bs={bs} cs={cs} />
         : (
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
-            <Dia fecha={fecha} turnos={turnos} hs={hs} bs={bs} minimo={cfg.intervalo_min} />
+            <Dia fecha={fecha} turnos={turnos} hs={hs} bs={bs} cs={cs} minimo={cfg.intervalo_min} />
             <aside className="space-y-6 xl:sticky xl:top-8">
               <Resumen turnos={turnos} />
               {pendientes.length > 0 && (
@@ -72,7 +76,7 @@ export default async function Agenda({ searchParams }: PageProps<'/admin'>) {
             </aside>
           </div>
         )}
-      {elegido && <PanelTurno key={`${elegido.id}-${elegido.fecha}-${elegido.hora_inicio}`} t={elegido} cerrar={ir(fecha)} whatsapp={wa} />}
+      {elegido && <PanelTurno key={`${elegido.id}-${elegido.fecha}-${elegido.hora_inicio}`} t={elegido} cerrar={ir(fecha)} whatsapp={wa} varios={cs.length > 0} />}
     </>
   )
 }
@@ -93,26 +97,28 @@ function Resumen({ turnos }: { turnos: Turno[] }) {
 }
 
 /** El día como una lista: turnos en su hora y los huecos libres entre medio, para darlos con un toque. */
-function Dia({ fecha, turnos, hs, bs, minimo }: { fecha: string; turnos: Turno[]; hs: Horario[]; bs: Bloqueo[]; minimo: number }) {
-  const franjas = hs.filter((h) => h.dia_semana === diaSemana(fecha)).map((h) => ({ desde: aMinutos(h.desde), hasta: aMinutos(h.hasta) }))
+function Dia({ fecha, turnos, hs, bs, cs, minimo }: { fecha: string; turnos: Turno[]; hs: Horario[]; bs: Bloqueo[]; cs: Consultorio[]; minimo: number }) {
+  const franjas = hs.filter((h) => h.dia_semana === diaSemana(fecha)).map((h) => ({ sede: h.consultorio_id, desde: aMinutos(h.desde), hasta: aMinutos(h.hasta) }))
+  const sede = (id: number | null) => cs.find((c) => c.id === id)?.nombre
   const completos = bs.filter((b) => !b.hora_desde)
   const a = ahora()
   const pasado = (min: number) => fecha < a.fecha || (fecha === a.fecha && min < aMinutos(a.hora))
-  const ocupados = ocupadosDelDia(fecha, turnos.map((t) => ({ fecha: t.fecha, desde: aMinutos(t.hora_inicio), hasta: aMinutos(t.hora_fin) })), bs).sort((x, y) => x.desde - y.desde)
+  const ocupadosEn = (id: number) => ocupadosDelDia(fecha, turnos.map((t) => ({ fecha: t.fecha, desde: aMinutos(t.hora_inicio), hasta: aMinutos(t.hora_fin) })),
+    bs.filter((b) => !b.consultorio_id || b.consultorio_id === id)).sort((x, y) => x.desde - y.desde)
 
-  type Item = { en: number; hasta: number; turno?: Turno; bloqueo?: Bloqueo }
+  type Item = { en: number; hasta: number; sede?: number; turno?: Turno; bloqueo?: Bloqueo }
   const items: Item[] = [
     ...turnos.map((t) => ({ en: aMinutos(t.hora_inicio), hasta: aMinutos(t.hora_fin), turno: t })),
     ...bs.filter((b) => b.hora_desde).map((b) => ({ en: aMinutos(b.hora_desde!), hasta: aMinutos(b.hora_hasta!), bloqueo: b })),
   ]
   for (const f of franjas) {
     let cur = f.desde
-    for (const o of [...ocupados, { desde: f.hasta, hasta: f.hasta }]) {
+    for (const o of [...ocupadosEn(f.sede), { desde: f.hasta, hasta: f.hasta }]) {
       const fin = Math.min(o.desde, f.hasta)
       // Un hueco que ya empezó se ofrece desde el próximo horario en punto.
       let ini = cur
       while (pasado(ini) && ini < fin) ini += minimo
-      if (fin - ini >= minimo) items.push({ en: ini, hasta: fin })
+      if (fin - ini >= minimo) items.push({ en: ini, hasta: fin, sede: f.sede })
       cur = Math.max(cur, Math.min(o.hasta, f.hasta))
     }
   }
@@ -120,7 +126,7 @@ function Dia({ fecha, turnos, hs, bs, minimo }: { fecha: string; turnos: Turno[]
 
   return (
     <div>
-      {completos.map((b) => <p key={b.id} className="mb-4 rounded-xl bg-encia px-4 py-3 font-semibold">{b.motivo || 'Día bloqueado'}: no se dan turnos.</p>)}
+      {completos.map((b) => <p key={b.id} className="mb-4 rounded-xl bg-encia px-4 py-3 font-semibold">{b.motivo || 'Día bloqueado'}: no se dan turnos{sede(b.consultorio_id) ? ` en ${sede(b.consultorio_id)}` : ''}.</p>)}
       {!franjas.length && !completos.length && <p className="mb-4 rounded-xl bg-white px-4 py-3">No atendés los {DIAS[diaSemana(fecha)].replace(/([^s])$/, '$1s')}. Podés dar un turno igual desde <Link href={`/admin/turnos/nuevo?fecha=${fecha}`} className="font-medium text-azul underline underline-offset-4">Nuevo turno</Link>.</p>}
       {!items.length && franjas.length > 0 && !completos.length && <p className="rounded-xl bg-white px-4 py-8 text-center text-tinta-2">{fecha < a.fecha ? 'No hubo turnos este día.' : 'No quedan turnos ni horarios para hoy.'}</p>}
       <ol className="space-y-2">
@@ -130,11 +136,11 @@ function Dia({ fecha, turnos, hs, bs, minimo }: { fecha: string; turnos: Turno[]
             <li key={`${it.en}-${it.turno?.id ?? it.bloqueo?.id ?? 'libre'}`} className={corte ? 'pt-6' : ''}>
               <div className="grid grid-cols-[3.4rem_1fr] items-stretch gap-2 sm:gap-3">
                 <time className={`pt-3 text-right font-semibold tabular-nums ${it.turno ? '' : 'text-tinta-2'}`}>{aHora(it.en).replace(/^0/, '')}</time>
-                {it.turno ? <FilaTurno t={it.turno} />
-                  : it.bloqueo ? <p className="rounded-xl bg-encia px-4 py-3">{it.bloqueo.motivo || 'Bloqueado'} hasta las {it.bloqueo.hora_hasta}</p>
+                {it.turno ? <FilaTurno t={it.turno} sede={sede(it.turno.consultorio_id)} />
+                  : it.bloqueo ? <p className="rounded-xl bg-encia px-4 py-3">{it.bloqueo.motivo || 'Bloqueado'} hasta las {it.bloqueo.hora_hasta}{sede(it.bloqueo.consultorio_id) ? ` en ${sede(it.bloqueo.consultorio_id)}` : ''}</p>
                   : (
-                    <Link href={`/admin/turnos/nuevo?fecha=${fecha}&hora=${aHora(it.en)}`} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border-2 border-dashed border-linea px-4 text-tinta-2 hover:border-azul hover:text-azul">
-                      <span>Libre hasta las {aHora(it.hasta).replace(/^0/, '')} ({duracion(it.hasta - it.en)})</span><span className="flex shrink-0 items-center gap-1 font-medium"><Plus className="size-4" aria-hidden /> Dar turno</span>
+                    <Link href={`/admin/turnos/nuevo?fecha=${fecha}&hora=${aHora(it.en)}&consultorio=${it.sede}`} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border-2 border-dashed border-linea px-4 text-tinta-2 hover:border-azul hover:text-azul">
+                      <span>Libre hasta las {aHora(it.hasta).replace(/^0/, '')} ({duracion(it.hasta - it.en)}){sede(it.sede!) ? ` en ${sede(it.sede!)}` : ''}</span><span className="flex shrink-0 items-center gap-1 font-medium"><Plus className="size-4" aria-hidden /> Dar turno</span>
                     </Link>
                   )}
               </div>
@@ -148,16 +154,16 @@ function Dia({ fecha, turnos, hs, bs, minimo }: { fecha: string; turnos: Turno[]
 
 const BORDE = { pendiente: 'border-l-[#e0a52c]', confirmado: 'border-l-azul', atendido: 'border-l-verde', ausente: 'border-l-rojo', cancelado: 'border-l-linea' }
 
-const FilaTurno = ({ t }: { t: Turno }) => (
+const FilaTurno = ({ t, sede }: { t: Turno; sede?: string }) => (
   <Link scroll={false} href={`/admin?fecha=${t.fecha}&turno=${t.id}`}
     className={`grid gap-x-4 gap-y-0.5 rounded-xl border-l-[6px] bg-white px-4 py-3 transition-shadow hover:shadow-[0_0_0_2px_var(--color-azul)] sm:grid-cols-[1fr_1.15fr_8.5rem] sm:items-center ${BORDE[t.estado]}`}>
     <span className={`text-lg font-semibold leading-snug ${t.estado === 'ausente' ? 'text-tinta-2 line-through' : ''}`}>{t.paciente}</span>
-    <span className="leading-snug">{t.servicio}<span className="block text-sm text-tinta-2">{t.obra_social}, hasta las {t.hora_fin.replace(/^0/, '')}</span></span>
+    <span className="leading-snug">{t.servicio}<span className="block text-sm text-tinta-2">{t.obra_social}, hasta las {t.hora_fin.replace(/^0/, '')}{sede && <span className="block">{sede}</span>}</span></span>
     <span className="mt-1 sm:mt-0 sm:justify-self-end"><Insignia t={t} /></span>
   </Link>
 )
 
-function Semana({ desde, turnos, hs, bs }: { desde: string; turnos: Turno[]; hs: Horario[]; bs: Bloqueo[] }) {
+function Semana({ desde, turnos, hs, bs, cs }: { desde: string; turnos: Turno[]; hs: Horario[]; bs: Bloqueo[]; cs: Consultorio[] }) {
   const dias = Array.from({ length: 7 }, (_, i) => sumarDias(desde, i))
     .filter((f) => hs.some((h) => h.dia_semana === diaSemana(f)) || turnos.some((t) => t.fecha === f))
   if (!dias.length) return <p className="rounded-xl bg-white p-8 text-center text-tinta-2">Todavía no cargaste tus horarios de atención. <Link href="/admin/horarios" className="font-medium text-azul underline">Cargar horarios</Link></p>
@@ -177,11 +183,11 @@ function Semana({ desde, turnos, hs, bs }: { desde: string; turnos: Turno[]; hs:
           {Array.from({ length: (fin - ini) / 60 }, (_, i) => <span key={i} className="absolute right-2 -translate-y-1/2 text-sm tabular-nums text-tinta-2" style={{ top: i ? y(ini + i * 60) : 8 }}>{ini / 60 + i}:00</span>)}
         </div>
         {dias.map((f) => {
-          const cerrado = bs.find((b) => !b.hora_desde && f >= b.fecha_desde && f <= b.fecha_hasta)
+          const cerrado = bs.find((b) => !b.hora_desde && !b.consultorio_id && f >= b.fecha_desde && f <= b.fecha_hasta)
           return (
             <div key={f} className="relative mx-0.5 overflow-hidden rounded-lg bg-fondo" style={{ height: y(fin) }}>
               {!cerrado && hs.filter((h) => h.dia_semana === diaSemana(f)).map((h) => (
-                <div key={h.id} className="absolute inset-x-0 bg-white shadow-[inset_0_0_0_1px_var(--color-linea)]" style={{ top: y(aMinutos(h.desde)), height: (aMinutos(h.hasta) - aMinutos(h.desde)) * PX }} />
+                <div key={h.id} className="absolute inset-x-0 overflow-hidden bg-white p-1.5 text-xs text-tinta-2 shadow-[inset_0_0_0_1px_var(--color-linea)]" style={{ top: y(aMinutos(h.desde)), height: (aMinutos(h.hasta) - aMinutos(h.desde)) * PX }}>{cs.find((c) => c.id === h.consultorio_id)?.nombre}</div>
               ))}
               {cerrado && <p className="p-2 text-center text-sm text-tinta-2">{cerrado.motivo || 'Bloqueado'}</p>}
               {bs.filter((b) => b.hora_desde && f >= b.fecha_desde && f <= b.fecha_hasta).map((b) => (

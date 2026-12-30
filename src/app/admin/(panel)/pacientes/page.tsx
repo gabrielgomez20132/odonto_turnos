@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Encabezado } from '@/componentes/admin/piezas'
 import { consultar } from '@/lib/db'
 import { fechaNumerica, hoy } from '@/lib/fechas'
+import { exigirSesion } from '@/lib/sesion'
 import { mostrarTelefono } from '@/lib/telefono'
 
 export const metadata: Metadata = { title: 'Pacientes' }
@@ -10,6 +11,7 @@ export const metadata: Metadata = { title: 'Pacientes' }
 type Fila = { id: number; nombre: string; dni: string | null; telefono: string | null; obra: string | null; ultimo: string | null; proximo: string | null; total: number }
 
 export default async function Pacientes({ searchParams }: PageProps<'/admin/pacientes'>) {
+  const { odontologo_id: od } = await exigirSesion()
   const q = String((await searchParams).q ?? '').trim()
   const t = `%${q.replace(/[%_\\]/g, '\\$&')}%`
   const digitos = q.replace(/\D/g, '')
@@ -18,8 +20,8 @@ export default async function Pacientes({ searchParams }: PageProps<'/admin/paci
        (SELECT MAX(fecha) FROM turnos x WHERE x.paciente_id = p.id AND x.estado = 'atendido') AS ultimo,
        (SELECT MIN(fecha) FROM turnos x WHERE x.paciente_id = p.id AND x.estado IN ('pendiente','confirmado') AND x.fecha >= ?) AS proximo
      FROM pacientes p LEFT JOIN obras_sociales o ON o.id = p.obra_social_id
-     ${q ? 'WHERE p.nombre LIKE ? OR p.dni LIKE ? OR p.telefono LIKE ?' : ''} ORDER BY p.nombre LIMIT 100`,
-    q ? [hoy(), t, digitos ? `%${digitos}%` : t, digitos ? `%${digitos}%` : t] : [hoy()])
+     WHERE p.odontologo_id = ? ${q ? 'AND (p.nombre LIKE ? OR p.dni LIKE ? OR p.telefono LIKE ?)' : ''} ORDER BY p.nombre LIMIT 100`,
+    q ? [hoy(), od, t, digitos ? `%${digitos}%` : t, digitos ? `%${digitos}%` : t] : [hoy(), od])
   const total = filas[0]?.total ?? 0
   return (
     <>

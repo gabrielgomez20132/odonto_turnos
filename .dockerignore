@@ -8,3 +8,6 @@ tests
 *.md
 *.tsbuildinfo
 Claude outputs
+respaldos
+deploy
+deploy.sh

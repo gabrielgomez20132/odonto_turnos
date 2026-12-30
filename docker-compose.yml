@@ -14,6 +14,8 @@ x-comun: &comun
     DB_USER: ${DB_USER:-odonto_turnos}
     DB_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en el archivo .env}
     APP_URL: ${APP_URL:?Falta APP_URL en el archivo .env}
+    # Vacío: cada odontólogo cuelga del dominio de APP_URL. Ver "Subdominios" en el README.
+    DOMINIO_ODONTOLOGOS: ${DOMINIO_ODONTOLOGOS:-}
     APP_TIMEZONE: America/Argentina/Catamarca
   networks: [mysql]
   logging:

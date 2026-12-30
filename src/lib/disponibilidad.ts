@@ -37,30 +37,31 @@ export function calcularFranjas(o: {
   return franjas.sort((a, b) => a.hora.localeCompare(b.hora))
 }
 
-export async function turnosOcupados(desde: string, hasta: string, con?: Conexion, excluirId = 0): Promise<Ocupado[]> {
+/** Ocupación del odontólogo en todos sus consultorios: es una sola persona y no puede estar en dos a la vez. */
+export async function turnosOcupados(od: number, desde: string, hasta: string, con?: Conexion, excluirId = 0): Promise<Ocupado[]> {
   const filas = await consultar<{ fecha: string; hora_inicio: string; hora_fin: string }>(
     `SELECT fecha, hora_inicio, hora_fin FROM turnos
-     WHERE fecha BETWEEN ? AND ? AND estado <> 'cancelado' AND id <> ?`, [desde, hasta, excluirId], con)
+     WHERE odontologo_id = ? AND fecha BETWEEN ? AND ? AND estado <> 'cancelado' AND id <> ?`, [od, desde, hasta, excluirId], con)
   return filas.map((f) => ({ fecha: f.fecha, desde: aMinutos(f.hora_inicio), hasta: aMinutos(f.hora_fin) }))
 }
 
 /**
- * Agenda libre para una duración dada, entre dos fechas. Respeta anticipación mínima y máxima.
+ * Agenda libre de un consultorio para una duración dada, entre dos fechas. Respeta anticipación mínima y máxima.
  * Con `interno` (carga desde el backoffice) no hay anticipación: solo se descartan horarios ya pasados.
  */
 export async function disponibilidad(
-  duracion: number, desde: string, hasta: string,
+  od: number, consultorioId: number, duracion: number, desde: string, hasta: string,
   op: { con?: Conexion; excluirId?: number; interno?: boolean } = {},
 ): Promise<DiaDisponible[]> {
   const a = ahora()
-  const cfg = await configuracion(op.con)
+  const cfg = await configuracion(od, op.con)
   const tope = sumarDias(a.fecha, op.interno ? 400 : cfg.anticipacion_max_dias)
   const ini = desde < a.fecha ? a.fecha : desde
   const fin = hasta > tope ? tope : hasta
   if (ini > fin) return []
 
   const [hs, bs, ts] = [
-    await leerHorarios(op.con), await leerBloqueos(ini, fin, op.con), await turnosOcupados(ini, fin, op.con, op.excluirId),
+    await leerHorarios(od, consultorioId, op.con), await leerBloqueos(od, ini, fin, { consultorioId, con: op.con }), await turnosOcupados(od, ini, fin, op.con, op.excluirId),
   ]
   const desdeAbs = minutosAbs(a.fecha, a.hora) + (op.interno ? 0 : cfg.anticipacion_min_horas * 60)
   const dias: DiaDisponible[] = []

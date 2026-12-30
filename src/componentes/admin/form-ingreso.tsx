@@ -1,13 +1,13 @@
 'use client'
 
 import { useActionState } from 'react'
-import { crearPrimeraCuenta, ingresar } from '@/app/admin/acciones-cuenta'
+import type { Estado } from '@/app/admin/tipos-estado'
 
-export function FormIngreso({ primera }: { primera: boolean }) {
-  const [e, accion, cargando] = useActionState(primera ? crearPrimeraCuenta : ingresar, null)
+export function FormIngreso({ accion: enviar, primera = false }: { accion: (e: Estado, f: FormData) => Promise<Estado>; primera?: boolean }) {
+  const [e, accion, cargando] = useActionState(enviar, null)
   return (
     <form action={accion} className="mt-6 space-y-4">
-      {primera && <div><label className="etiqueta" htmlFor="nombre">Tu nombre, como querés que lo vean los pacientes</label><input id="nombre" name="nombre" className="campo" placeholder="Dra. Ana Pérez" required /></div>}
+      {primera && <div><label className="etiqueta" htmlFor="nombre">Tu nombre</label><input id="nombre" name="nombre" className="campo" required /></div>}
       <div><label className="etiqueta" htmlFor="email">Correo</label><input id="email" name="email" type="email" autoComplete="username" className="campo" required /></div>
       <div>
         <label className="etiqueta" htmlFor="clave">Contraseña</label>

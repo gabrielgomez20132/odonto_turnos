@@ -6,20 +6,21 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import { reservar } from '@/app/(publica)/acciones'
 import type { DiaDisponible } from '@/lib/disponibilidad'
 import { duracion, fechaLarga, mayuscula } from '@/lib/fechas'
-import type { ObraSocial, Servicio } from '@/lib/tipos'
+import type { Consultorio, ObraSocial, Servicio } from '@/lib/tipos'
 import { IconoWhatsApp } from './marca'
 import { SelectorHorario } from './selector-horario'
 
-type Paso = 1 | 2 | 3 | 4
+type Paso = number
 type Props = {
-  servicios: Servicio[]; obras: ObraSocial[]; whatsapp: string | null; avisaPorWhatsApp: boolean
-  inicial: { servicioId?: number; obraId?: number; fecha?: string; hora?: string }
+  servicios: Servicio[]; obras: ObraSocial[]; consultorios: Consultorio[]; whatsapp: string | null; avisaPorWhatsApp: boolean
+  inicial: { servicioId?: number; obraId?: number; consultorioId?: number; fecha?: string; hora?: string }
 }
 
-export function Reserva({ servicios, obras, whatsapp, avisaPorWhatsApp, inicial }: Props) {
+export function Reserva({ servicios, obras, consultorios, whatsapp, avisaPorWhatsApp, inicial }: Props) {
   const router = useRouter()
   const [servicioId, setServicio] = useState(inicial.servicioId)
   const [obraId, setObra] = useState(inicial.obraId)
+  const [consultorioId, setConsultorio] = useState(inicial.consultorioId)
   const [cuando, setCuando] = useState<{ fecha?: string; hora?: string }>({ fecha: inicial.fecha, hora: inicial.hora })
   const [editando, setEditando] = useState<Paso | null>(null)
   const [dias, setDias] = useState<DiaDisponible[] | null>(null)
@@ -32,27 +33,31 @@ export function Reserva({ servicios, obras, whatsapp, avisaPorWhatsApp, inicial 
 
   const servicio = servicios.find((s) => s.id === servicioId)
   const obra = obras.find((o) => o.id === obraId)
-  const faltante: Paso = !servicio ? 1 : !obra ? 2 : !cuando.hora ? 3 : 4
+  const consultorio = consultorios.find((c) => c.id === consultorioId)
+  // Con un solo consultorio no se pregunta en cuál y los pasos se corren uno.
+  const varios = consultorios.length > 1
+  const [P_LUGAR, P_CUANDO, P_DATOS] = varios ? [3, 4, 5] : [-1, 3, 4]
+  const faltante: Paso = !servicio ? 1 : !obra ? 2 : !consultorio ? P_LUGAR : !cuando.hora ? P_CUANDO : P_DATOS
   const paso = editando ?? faltante
 
-  const cargarDias = async (id: number, elegido: { fecha?: string; hora?: string }) => {
+  const cargarDias = async (id: number, lugar: number, elegido: { fecha?: string; hora?: string }) => {
     setDias(null); setFalla(false)
     try {
-      const r = await fetch(`/api/disponibilidad?servicio=${id}`)
+      const r = await fetch(`/api/disponibilidad?servicio=${id}&consultorio=${lugar}`)
       if (!r.ok) throw new Error()
       const d: DiaDisponible[] = (await r.json()).dias
       setDias(d)
       // El horario que venía elegido puede no alcanzar para un tratamiento más largo, o haberse ocupado.
       if (elegido.hora && !d.find((x) => x.fecha === elegido.fecha)?.franjas.some((f) => f.libre && f.hora === elegido.hora)) {
         setCuando({ fecha: elegido.fecha })
-        setAviso(`Las ${elegido.hora} no están disponibles para este tratamiento. Elegí otro horario.`)
+        setAviso(`Las ${elegido.hora} no están disponibles${varios ? ' en este consultorio' : ''} para este tratamiento. Elegí otro horario.`)
       }
     } catch { setFalla(true) }
   }
   useEffect(() => {
-    if (servicioId) cargarDias(servicioId, cuando)
+    if (servicioId && consultorioId) cargarDias(servicioId, consultorioId, cuando)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [servicioId])
+  }, [servicioId, consultorioId])
 
   // Al avanzar, el paso siguiente queda a la vista.
   const primera = useRef(true)
@@ -66,7 +71,7 @@ export function Reserva({ servicios, obras, whatsapp, avisaPorWhatsApp, inicial 
 
   const confirmar = (f: FormData) => enviar(async () => {
     setError(null); setCampos({})
-    const r = await reservar({ ...Object.fromEntries(f), servicioId, obraSocialId: obraId, ...cuando })
+    const r = await reservar({ ...Object.fromEntries(f), servicioId, obraSocialId: obraId, consultorioId, ...cuando })
     if (r.ok) return router.push(`/turno/${r.token}?nuevo=1`)
     if (r.campos) {
       setCampos(r.campos)
@@ -75,7 +80,7 @@ export function Reserva({ servicios, obras, whatsapp, avisaPorWhatsApp, inicial 
     }
     if (r.ocupado) {
       setAviso(r.error!); setCuando({ fecha: cuando.fecha })
-      if (servicioId) await cargarDias(servicioId, {})
+      if (servicioId && consultorioId) await cargarDias(servicioId, consultorioId, {})
     } else setError(r.error ?? null)
   })
 
@@ -95,7 +100,7 @@ export function Reserva({ servicios, obras, whatsapp, avisaPorWhatsApp, inicial 
 
   return (
     <div className="mt-8 space-y-3">
-      {inicial.hora && faltante < 3 && cuando.hora && (
+      {inicial.hora && faltante < P_CUANDO && cuando.hora && (
         <p className="rounded-xl bg-azul-claro px-5 py-3.5">Elegiste el <strong>{fechaLarga(cuando.fecha!)} a las {cuando.hora}</strong>. Faltan unos datos para reservarlo.</p>
       )}
 
@@ -124,11 +129,25 @@ export function Reserva({ servicios, obras, whatsapp, avisaPorWhatsApp, inicial 
         </ul>
       ))}
 
-      {seccion(3, '¿Cuándo te queda bien?', cuando.hora && `${mayuscula(fechaLarga(cuando.fecha!))}, ${cuando.hora}`, (
+      {varios && seccion(P_LUGAR, '¿En qué consultorio?', consultorio?.nombre, (
+        <ul className="grid gap-2.5 sm:grid-cols-2">
+          {consultorios.map((c) => (
+            <li key={c.id}>
+              <button type="button" aria-pressed={c.id === consultorioId} onClick={() => { setConsultorio(c.id); setAviso(null); setEditando(null) }}
+                className="h-full w-full rounded-diente border-2 border-linea px-4 py-3.5 text-left transition-colors hover:border-azul aria-pressed:border-azul aria-pressed:bg-azul-claro">
+                <strong className="text-lg">{c.nombre}</strong>
+                <span className="block text-sm text-tinta-2">{[c.direccion, c.localidad].filter(Boolean).join(', ')}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ))}
+
+      {seccion(P_CUANDO, '¿Cuándo te queda bien?', cuando.hora && `${mayuscula(fechaLarga(cuando.fecha!))}, ${cuando.hora}`, (
         <>
           {aviso && <p role="alert" className="mb-5 rounded-xl bg-ambar-claro px-4 py-3 text-ambar">{aviso}</p>}
           {falla ? (
-            <p>No pudimos cargar los horarios. <button type="button" className="boton-texto font-medium" onClick={() => cargarDias(servicioId!, cuando)}>Probar de nuevo</button></p>
+            <p>No pudimos cargar los horarios. <button type="button" className="boton-texto font-medium" onClick={() => cargarDias(servicioId!, consultorioId!, cuando)}>Probar de nuevo</button></p>
           ) : dias ? (
             <SelectorHorario dias={dias} valor={cuando} alElegir={(v) => { setCuando(v); setAviso(null); if (v.hora) setEditando(null) }} />
           ) : (
@@ -137,7 +156,7 @@ export function Reserva({ servicios, obras, whatsapp, avisaPorWhatsApp, inicial 
         </>
       ))}
 
-      {seccion(4, 'Tus datos', undefined, (
+      {seccion(P_DATOS, 'Tus datos', undefined, (
         <form action={confirmar} noValidate className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
           <Campo id="nombre" etiqueta="Nombre y apellido" error={campos.nombre} ancho><input className="campo" autoComplete="name" {...campo('nombre')} /></Campo>
           <Campo id="dni" etiqueta="DNI" error={campos.dni}><input className="campo" inputMode="numeric" {...campo('dni')} /></Campo>

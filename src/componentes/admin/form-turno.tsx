@@ -7,15 +7,15 @@ import { SelectorHorario } from '@/componentes/selector-horario'
 import type { DiaDisponible } from '@/lib/disponibilidad'
 import { duracion } from '@/lib/fechas'
 import { mostrarTelefono } from '@/lib/telefono'
-import type { ObraSocial, Paciente, Servicio } from '@/lib/tipos'
+import type { Consultorio, ObraSocial, Paciente, Servicio } from '@/lib/tipos'
 import { Mensaje } from './piezas'
 
 type P = Pick<Paciente, 'id' | 'nombre' | 'dni' | 'telefono' | 'obra_social_id'>
 
-export function FormTurno({ servicios, obras, paciente, fecha, hora }: { servicios: Servicio[]; obras: ObraSocial[]; paciente: P | null; fecha: string; hora: string }) {
+export function FormTurno({ consultorios, consultorio, servicios, obras, paciente, fecha, hora }: { consultorios: Consultorio[]; consultorio?: number; servicios: Servicio[]; obras: ObraSocial[]; paciente: P | null; fecha: string; hora: string }) {
   const [e, accion, guardando] = useActionState(nuevoTurno, null)
   const [elegido, setElegido] = useState<P | null>(paciente)
-  const [d, setD] = useState({ nombre: '', dni: '', telefono: '', nota: '', servicioId: String(servicios[0]?.id ?? ''), obraSocialId: String(paciente?.obra_social_id ?? obras[0]?.id ?? '') })
+  const [d, setD] = useState({ nombre: '', dni: '', telefono: '', nota: '', consultorioId: String(consultorios.find((c) => c.id === consultorio)?.id ?? consultorios[0]?.id ?? ''), servicioId: String(servicios[0]?.id ?? ''), obraSocialId: String(paciente?.obra_social_id ?? obras[0]?.id ?? '') })
   const [cuando, setCuando] = useState<{ fecha?: string; hora?: string }>({ fecha, hora })
   const [avisar, setAvisar] = useState(true)
   const [halladosDe, setHallados] = useState<{ q: string; r: P[] }>({ q: '', r: [] })
@@ -33,7 +33,7 @@ export function FormTurno({ servicios, obras, paciente, fecha, hora }: { servici
     name: n, id: n, value: d[n], 'aria-invalid': !!e?.campos?.[n],
     onChange: (x: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setD({ ...d, [n]: x.target.value }),
   })
-  const verLibres = async () => setDias((await (await fetch(`/api/disponibilidad?servicio=${d.servicioId}`)).json()).dias ?? [])
+  const verLibres = async () => setDias((await (await fetch(`/api/disponibilidad?servicio=${d.servicioId}&consultorio=${d.consultorioId}`)).json()).dias ?? [])
 
   return (
     // onSubmit en vez de action: así React no vacía el formulario cuando hay un error.
@@ -69,6 +69,9 @@ export function FormTurno({ servicios, obras, paciente, fecha, hora }: { servici
 
       <fieldset className="grid gap-4 sm:grid-cols-2">
         <legend className="mb-4 font-titulo text-xl font-semibold">Turno</legend>
+        {consultorios.length > 1
+          ? <Campo id="consultorioId" etiqueta="Consultorio" ancho><select className="campo" {...campo('consultorioId')} onInput={() => setDias(null)}>{consultorios.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></Campo>
+          : <input type="hidden" name="consultorioId" value={d.consultorioId} />}
         <Campo id="servicioId" etiqueta="Tratamiento"><select className="campo" {...campo('servicioId')} onInput={() => setDias(null)}>{servicios.map((s) => <option key={s.id} value={s.id}>{s.nombre} ({duracion(s.duracion_min)})</option>)}</select></Campo>
         <Campo id="obraSocialId" etiqueta="Obra social"><select className="campo" {...campo('obraSocialId')}>{obras.map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></Campo>
         <Campo id="fecha" etiqueta="Fecha" error={e?.campos?.fecha}><input id="fecha" name="fecha" type="date" className="campo" value={cuando.fecha ?? ''} onChange={(x) => setCuando({ ...cuando, fecha: x.target.value })} /></Campo>

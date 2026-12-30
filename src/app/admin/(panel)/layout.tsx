@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: { default: 'Agenda', template: '%s | 
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const u = await exigirSesion()
-  const [c, wa] = await Promise.all([configuracion(), whatsappConectado()])
+  const [c, wa] = await Promise.all([configuracion(u.odontologo_id), whatsappConectado(u.odontologo_id)])
   return (
     <div className="min-h-dvh bg-fondo lg:grid lg:grid-cols-[15.5rem_1fr]">
       <Navegacion consultorio={c.nombre_consultorio} usuario={u.nombre} whatsapp={wa} salir={salir} />

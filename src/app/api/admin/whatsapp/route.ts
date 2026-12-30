@@ -13,9 +13,10 @@ export type EstadoWhatsApp = {
 }
 
 export async function GET() {
-  if (!(await usuarioActual())) return Response.json({ error: 'Sin sesión' }, { status: 401 })
+  const u = await usuarioActual()
+  if (!u) return Response.json({ error: 'Sin sesión' }, { status: 401 })
   const e = await consultarUno<{ estado: EstadoWhatsApp['estado']; qr: string | null; telefono: string | null; nombre: string | null; aviso: string | null; vivo: number; comando: string | null }>(
-    'SELECT *, (latido_en > UTC_TIMESTAMP() - INTERVAL 40 SECOND) AS vivo FROM wa_estado WHERE id = 1')
+    'SELECT *, (latido_en > UTC_TIMESTAMP() - INTERVAL 40 SECOND) AS vivo FROM wa_estado WHERE odontologo_id = ?', [u.odontologo_id])
   const r: EstadoWhatsApp = {
     botPrendido: !!e?.vivo,
     estado: e?.comando === 'vincular' ? 'conectando' : e?.estado ?? 'desconectado',

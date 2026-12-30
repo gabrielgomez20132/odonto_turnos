@@ -3,14 +3,19 @@ FROM node:22-bookworm-slim AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
-FROM base AS construccion
+# Una dependencia de Baileys se baja de GitHub: por eso hace falta git, y que use https en vez de ssh.
+FROM base AS con-git
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/* \
+ && git config --system url."https://github.com/".insteadOf "ssh://git@github.com/" \
+ && git config --system --add url."https://github.com/".insteadOf "git@github.com:"
 COPY package.json package-lock.json ./
+
+FROM con-git AS construccion
 RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM base AS dependencias
-COPY package.json package-lock.json ./
+FROM con-git AS dependencias
 RUN npm ci --omit=dev --no-audit --no-fund
 
 FROM base

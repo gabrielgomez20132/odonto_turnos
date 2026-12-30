@@ -1,6 +1,6 @@
 'use client'
 
-import { CalendarDays, Clock, ExternalLink, IdCard, LogOut, Menu, Settings, Smile, Users, X } from 'lucide-react'
+import { CalendarDays, Clock, ExternalLink, IdCard, LogOut, MapPin, Menu, PanelsTopLeft, Settings, Smile, Users, X } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -9,9 +9,11 @@ import { IconoWhatsApp, Marca } from '@/componentes/marca'
 const ITEMS = [
   { href: '/admin', texto: 'Agenda', Icono: CalendarDays },
   { href: '/admin/pacientes', texto: 'Pacientes', Icono: Users },
+  { href: '/admin/consultorios', texto: 'Consultorios', Icono: MapPin },
+  { href: '/admin/horarios', texto: 'Horarios', Icono: Clock },
   { href: '/admin/obras-sociales', texto: 'Obras sociales', Icono: IdCard },
   { href: '/admin/tratamientos', texto: 'Tratamientos', Icono: Smile },
-  { href: '/admin/horarios', texto: 'Horarios', Icono: Clock },
+  { href: '/admin/pagina', texto: 'Mi página', Icono: PanelsTopLeft },
   { href: '/admin/whatsapp', texto: 'WhatsApp', Icono: IconoWhatsApp },
   { href: '/admin/ajustes', texto: 'Ajustes', Icono: Settings },
 ]

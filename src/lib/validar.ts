@@ -29,6 +29,7 @@ export const telefonoZ = conTransformacion(normalizarTelefono, 'Escribí el celu
 export const emailZ = z.union([z.literal(''), z.email('Revisá el correo: falta algo.')])
 
 export const reservaZ = z.object({
+  consultorioId: id,
   servicioId: id,
   obraSocialId: id,
   fecha: fechaZ,

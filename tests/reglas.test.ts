@@ -25,7 +25,7 @@ test('dni y nombre', () => {
   assert.equal(nombreValido('Laura'), null)
 })
 
-const base = { fecha: '2027-01-04', intervalo: 30, horarios: [{ id: 1, dia_semana: 1, desde: '09:00', hasta: '11:00' }], desdeAbs: 0 }
+const base = { fecha: '2027-01-04', intervalo: 30, horarios: [{ id: 1, consultorio_id: 1, dia_semana: 1, desde: '09:00', hasta: '11:00' }], desdeAbs: 0 }
 const libres = (f: { hora: string; libre: boolean }[]) => f.filter((x) => x.libre).map((x) => x.hora)
 
 test('un turno largo no se ofrece si no entra antes del cierre ni encima de otro', () => {
@@ -36,7 +36,7 @@ test('un turno largo no se ofrece si no entra antes del cierre ni encima de otro
 })
 
 test('bloqueos de día completo y por horas', () => {
-  const b = { id: 1, fecha_desde: '2027-01-04', fecha_hasta: '2027-01-10', hora_desde: null, hora_hasta: null, motivo: '' }
+  const b = { id: 1, consultorio_id: null, fecha_desde: '2027-01-04', fecha_hasta: '2027-01-10', hora_desde: null, hora_hasta: null, motivo: '' }
   assert.deepEqual(libres(calcularFranjas({ ...base, duracion: 30, ocupados: ocupadosDelDia(base.fecha, [], [b]) })), [])
   const parcial = { ...b, hora_desde: '09:00', hora_hasta: '10:00' }
   assert.deepEqual(libres(calcularFranjas({ ...base, duracion: 30, ocupados: ocupadosDelDia(base.fecha, [], [parcial]) })), ['10:00', '10:30'])
@@ -66,7 +66,7 @@ test('feriados 2027', () => {
 })
 
 test('resumen de horarios agrupa días iguales', () => {
-  const hs = [1, 2, 3, 4, 5].map((d) => ({ id: d, dia_semana: d, desde: '09:00', hasta: '13:00' }))
-  assert.deepEqual(resumenHorarios([...hs, { id: 9, dia_semana: 6, desde: '10:00', hasta: '12:00' }]),
+  const hs = [1, 2, 3, 4, 5].map((d) => ({ id: d, consultorio_id: 1, dia_semana: d, desde: '09:00', hasta: '13:00' }))
+  assert.deepEqual(resumenHorarios([...hs, { id: 9, consultorio_id: 1, dia_semana: 6, desde: '10:00', hasta: '12:00' }]),
     [{ dias: 'Lunes a viernes', franjas: '9:00 a 13:00' }, { dias: 'Sábado', franjas: '10:00 a 12:00' }])
 })

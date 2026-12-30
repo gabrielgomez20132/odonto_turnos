@@ -15,14 +15,10 @@ export function FormConsultorio({ c }: { c: Configuracion }) {
   const { form, campo, error, estado, guardando } = useForm(guardarConsultorio)
   return (
     <form {...form} className={`${caja} sm:grid-cols-2`}>
-      <h2 className="text-xl font-semibold sm:col-span-2">El consultorio</h2>
-      <Campo id="nombre_consultorio" etiqueta="Nombre del consultorio" error={error('nombre_consultorio')} ancho><input {...campo('nombre_consultorio', c.nombre_consultorio)} /></Campo>
+      <h2 className="text-xl font-semibold sm:col-span-2">Tus datos</h2>
+      <Campo id="nombre_consultorio" etiqueta="Nombre que ven los pacientes" error={error('nombre_consultorio')} ancho><input {...campo('nombre_consultorio', c.nombre_consultorio)} /></Campo>
       <Campo id="nombre_profesional" etiqueta="Profesional" error={error('nombre_profesional')}><input {...campo('nombre_profesional', c.nombre_profesional)} placeholder="Dra. Ana Pérez" /></Campo>
       <Campo id="matricula" etiqueta="Matrícula" error={error('matricula')}><input {...campo('matricula', c.matricula)} placeholder="M.P. 1234" /></Campo>
-      <Campo id="presentacion" etiqueta="Presentación" ayuda="Dos o tres líneas: formación, experiencia, cómo trabajás." opcional ancho><textarea {...campo('presentacion', c.presentacion)} className="campo min-h-28" /></Campo>
-      <Campo id="direccion" etiqueta="Dirección" error={error('direccion')}><input {...campo('direccion', c.direccion)} placeholder="Calle y número, piso" /></Campo>
-      <Campo id="localidad" etiqueta="Localidad" error={error('localidad')}><input {...campo('localidad', c.localidad)} /></Campo>
-      <Campo id="mapa_url" etiqueta="Enlace de Google Maps" ayuda="En Google Maps: Compartir, Copiar enlace. Si no lo ponés, buscamos por la dirección." opcional error={error('mapa_url')} ancho><input type="url" {...campo('mapa_url', c.mapa_url)} /></Campo>
       <Campo id="telefono" etiqueta="WhatsApp que se muestra" ayuda="Mientras el bot esté conectado, usamos el número vinculado." error={error('telefono')}><input type="tel" {...campo('telefono', mostrarTelefono(c.telefono))} /></Campo>
       <Campo id="instagram" etiqueta="Instagram" opcional error={error('instagram')}><input {...campo('instagram', c.instagram)} placeholder="@consultorio" /></Campo>
       <Campo id="email" etiqueta="Correo" opcional error={error('email')} ancho><input type="email" {...campo('email', c.email)} /></Campo>

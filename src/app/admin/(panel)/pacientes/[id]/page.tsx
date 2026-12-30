@@ -8,6 +8,7 @@ import { IconoWhatsApp } from '@/componentes/marca'
 import { obrasSociales } from '@/lib/catalogo'
 import { consultarUno } from '@/lib/db'
 import { fechaNumerica } from '@/lib/fechas'
+import { exigirSesion } from '@/lib/sesion'
 import { enlaceWhatsApp } from '@/lib/telefono'
 import type { Paciente } from '@/lib/tipos'
 import { turnosDePaciente } from '@/lib/turnos'
@@ -15,10 +16,11 @@ import { turnosDePaciente } from '@/lib/turnos'
 export const metadata: Metadata = { title: 'Ficha del paciente' }
 
 export default async function Ficha({ params }: PageProps<'/admin/pacientes/[id]'>) {
+  const { odontologo_id: od } = await exigirSesion()
   const id = Number((await params).id)
-  const p = Number.isInteger(id) ? await consultarUno<Paciente>('SELECT * FROM pacientes WHERE id = ?', [id]) : null
+  const p = Number.isInteger(id) ? await consultarUno<Paciente>('SELECT * FROM pacientes WHERE odontologo_id = ? AND id = ?', [od, id]) : null
   if (!p) notFound()
-  const [ts, os] = await Promise.all([turnosDePaciente(id), obrasSociales()])
+  const [ts, os] = await Promise.all([turnosDePaciente(od, id), obrasSociales(od)])
   return (
     <>
       <Encabezado titulo={p.nombre}>

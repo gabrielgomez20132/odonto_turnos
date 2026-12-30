@@ -12,7 +12,7 @@ import { enlaceWhatsApp, mostrarTelefono } from '@/lib/telefono'
 import type { Turno } from '@/lib/tipos'
 import { Insignia, Mensaje, ORIGEN } from './piezas'
 
-export function PanelTurno({ t, cerrar, whatsapp }: { t: Turno; cerrar: string; whatsapp: boolean }) {
+export function PanelTurno({ t, cerrar, whatsapp, varios }: { t: Turno; cerrar: string; whatsapp: boolean; varios: boolean }) {
   const router = useRouter()
   const ref = useRef<HTMLDialogElement>(null)
   const [estado, setEstado] = useState<Estado>(null)
@@ -91,6 +91,7 @@ export function PanelTurno({ t, cerrar, whatsapp }: { t: Turno; cerrar: string; 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-t border-linea pt-5">
           <Dato t="Tratamiento">{t.servicio}</Dato>
           <Dato t="Obra social">{t.obra_social}</Dato>
+          {varios && <Dato t="Consultorio">{t.consultorio}</Dato>}
           <Dato t="DNI">{t.dni ?? 'Sin cargar'}</Dato>
           <Dato t="Credencial">{t.nro_credencial ?? 'Sin cargar'}</Dato>
           <Dato t="Sacado">{mayuscula(ORIGEN[t.origen])}</Dato>

@@ -5,18 +5,20 @@ import { Encabezado } from '@/componentes/admin/piezas'
 import { VincularWhatsApp } from '@/componentes/admin/vincular-whatsapp'
 import { configuracion } from '@/lib/catalogo'
 import { consultar } from '@/lib/db'
+import { exigirSesion } from '@/lib/sesion'
 
 export const metadata: Metadata = { title: 'WhatsApp' }
 
 export default async function Pagina() {
+  const { odontologo_id: od } = await exigirSesion()
   const [c, chats, errores] = await Promise.all([
-    configuracion(),
+    configuracion(od),
     consultar<{ jid: string; telefono: string | null; nombre: string; silenciado: boolean; pausado: number; minutos: number }>(
       `SELECT jid, telefono, nombre, silenciado, (pausado_hasta IS NOT NULL AND pausado_hasta > UTC_TIMESTAMP()) AS pausado, TIMESTAMPDIFF(MINUTE, ultimo_en, UTC_TIMESTAMP()) AS minutos
-       FROM wa_conversaciones WHERE atendido = 1 ORDER BY silenciado, ultimo_en DESC LIMIT 25`),
+       FROM wa_conversaciones WHERE odontologo_id = ? AND atendido = 1 ORDER BY silenciado, ultimo_en DESC LIMIT 25`, [od]),
     consultar<{ id: number; telefono: string; detalle: string | null; paciente: string | null }>(
       `SELECT s.id, s.telefono, s.detalle, p.nombre AS paciente FROM wa_salientes s LEFT JOIN turnos t ON t.id = s.turno_id LEFT JOIN pacientes p ON p.id = t.paciente_id
-       WHERE s.estado IN ('error','vencido') AND s.creado_en > UTC_TIMESTAMP() - INTERVAL 3 DAY ORDER BY s.id DESC LIMIT 10`),
+       WHERE s.odontologo_id = ? AND s.estado IN ('error','vencido') AND s.creado_en > UTC_TIMESTAMP() - INTERVAL 3 DAY ORDER BY s.id DESC LIMIT 10`, [od]),
   ])
   return (
     <>

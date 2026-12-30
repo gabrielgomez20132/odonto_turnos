@@ -27,6 +27,7 @@
   --color-tinta-2: #555c84;
   --color-linea: #dcdff0;
   --color-fondo: #f5f6fc;
+  --color-ocupado: #7d3f3a;
 
   /* Una sola familia, Inter. Los títulos usan su corte óptico grande, más fino y cerrado. */
   --font-sans: 'Inter Variable', system-ui, sans-serif;
@@ -90,4 +91,4 @@
 .diente[data-elegido='true'] .esmalte { fill: var(--color-azul); }
 .diente[data-elegido='true'] text { fill: #fff; }
 .diente[data-libre='false'] .esmalte { fill: var(--color-encia-honda); opacity: 0.55; }
-.diente[data-libre='false'] text { fill: #7d3f3a; font-weight: 400; }
+.diente[data-libre='false'] text { fill: var(--color-ocupado); font-weight: 400; }

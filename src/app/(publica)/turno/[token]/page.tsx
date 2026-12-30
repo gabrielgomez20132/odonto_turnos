@@ -4,25 +4,29 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { AccionesTurno } from '@/componentes/acciones-turno'
 import { IconoWhatsApp } from '@/componentes/marca'
+import { Marco } from '@/componentes/marco'
 import { configuracion } from '@/lib/catalogo'
 import { DIAS, diaSemana, faltanMinutos, MESES } from '@/lib/fechas'
+import { exigirInquilino } from '@/lib/inquilino'
 import { enlaceWhatsApp } from '@/lib/telefono'
 import { turnoPorToken } from '@/lib/turnos'
+import { webPublicada } from '@/lib/web'
 import { telefonoPublico, whatsappConectado } from '@/lib/whatsapp-publico'
 
 export const metadata: Metadata = { title: 'Tu turno', robots: { index: false } }
 
 export default async function PaginaTurno({ params, searchParams }: PageProps<'/turno/[token]'>) {
-  const t = await turnoPorToken((await params).token)
+  const { id: od } = await exigirInquilino()
+  const t = await turnoPorToken(od, (await params).token)
   if (!t) notFound()
   const nuevo = (await searchParams).nuevo === '1'
-  const [c, tel, avisa] = await Promise.all([configuracion(), telefonoPublico(), whatsappConectado()])
+  const [c, tel, avisa, web] = await Promise.all([configuracion(od), telefonoPublico(od), whatsappConectado(od), webPublicada(od)])
   const falta = faltanMinutos(t.fecha, t.hora_inicio)
   const activo = (t.estado === 'pendiente' || t.estado === 'confirmado') && falta > 0
   const aTiempo = falta >= c.cancelacion_min_horas * 60
   const nombre = t.paciente.split(' ')[0]
   const [, m, d] = t.fecha.split('-').map(Number)
-  const dir = [c.direccion, c.localidad].filter(Boolean).join(', ')
+  const dir = [t.direccion, t.localidad].filter(Boolean).join(', ')
 
   const titulo = t.estado === 'cancelado' ? 'Este turno está cancelado'
     : !activo ? 'Este turno ya pasó'
@@ -34,7 +38,8 @@ export default async function PaginaTurno({ params, searchParams }: PageProps<'/
     : nuevo ? `${avisa ? 'Te mandamos la confirmación por WhatsApp. ' : ''}Guardá esta página: desde acá podés cambiarlo o cancelarlo.` : 'Está confirmado.'
 
   return (
-    <div className="bg-encia">
+    <Marco od={od} web={web}>
+    <div className="min-h-full bg-encia">
       <div className="mx-auto max-w-2xl px-4 pb-20 pt-8 sm:px-5 sm:pt-12">
         <h1 className="text-4xl font-semibold sm:text-5xl">{titulo}</h1>
         <p className="mt-3 text-lg">{bajada}</p>
@@ -51,13 +56,13 @@ export default async function PaginaTurno({ params, searchParams }: PageProps<'/
             <Dato t="Tratamiento">{t.servicio}</Dato>
             <Dato t="Obra social">{t.obra_social}</Dato>
             {c.nombre_profesional && <Dato t="Profesional">{c.nombre_profesional}</Dato>}
-            {dir && <Dato t="Dirección" ancho>{dir}</Dato>}
+            {(dir || c.consultorios > 1) && <Dato t={c.consultorios > 1 ? t.consultorio : 'Dirección'} ancho>{dir || 'Consultá la dirección por WhatsApp'}</Dato>}
           </dl>
           {activo && t.indicaciones && <p className="mt-6 rounded-xl bg-encia-clara px-4 py-3">{t.indicaciones}</p>}
           {activo && (
             <div className="mt-6 flex flex-wrap gap-2.5">
               <a className="boton boton-azul" href={`/turno/${t.token}/calendario`}><CalendarPlus className="size-5" aria-hidden /> Agregar al calendario</a>
-              {dir && <a className="boton boton-borde" target="_blank" rel="noreferrer" href={c.mapa_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dir)}`}><MapPin className="size-5" aria-hidden /> Cómo llegar</a>}
+              {dir && <a className="boton boton-borde" target="_blank" rel="noreferrer" href={t.mapa_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dir)}`}><MapPin className="size-5" aria-hidden /> Cómo llegar</a>}
             </div>
           )}
         </article>
@@ -71,6 +76,7 @@ export default async function PaginaTurno({ params, searchParams }: PageProps<'/
         {!activo && <Link href="/turnos" className="boton boton-azul mt-6 text-lg">Sacar otro turno</Link>}
       </div>
     </div>
+    </Marco>
   )
 }
 

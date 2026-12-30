@@ -80,7 +80,25 @@ function Arcada({ franjas, arriba, elegida, elegir }: { franjas: Franja[]; arrib
   })
 }
 
-export function Boca({ dias }: { dias: DiaDisponible[] }) {
+/** Con más de un consultorio, primero se elige cuál y la boca muestra su agenda. */
+export function Boca({ lugares, varios }: { lugares: { id: number; nombre: string; dias: DiaDisponible[] }[]; varios: boolean }) {
+  const [k, setK] = useState(0)
+  const l = lugares[k]
+  return (
+    <div>
+      {varios && (
+        <div className="relative z-10 mx-auto flex w-fit max-w-full flex-wrap justify-center gap-1 rounded-2xl bg-white/50 p-1" role="group" aria-label="Consultorio">
+          {lugares.map((x, i) => (
+            <button key={x.id} type="button" aria-pressed={i === k} onClick={() => setK(i)} className="min-h-10 rounded-xl px-4 font-medium transition-colors hover:bg-white/70 aria-pressed:bg-white">{x.nombre}</button>
+          ))}
+        </div>
+      )}
+      <Agenda key={l.id} dias={l.dias} consultorio={varios ? l.id : undefined} />
+    </div>
+  )
+}
+
+function Agenda({ dias, consultorio }: { dias: DiaDisponible[]; consultorio?: number }) {
   // Se abre en el primer día con un tercio de los horarios libres o más; los anteriores quedan a un toque.
   const [i, setI] = useState(() => Math.max(0, dias.slice(0, 5).findIndex((d) => d.franjas.filter((f) => f.libre).length * 3 >= d.franjas.length)))
   const [hora, setHora] = useState<string | null>(null)
@@ -107,7 +125,7 @@ export function Boca({ dias }: { dias: DiaDisponible[] }) {
           </div>
           <div className="mt-2 grid min-h-12 place-items-center sm:mt-3">
             {hora
-              ? <Link href={`/turnos?fecha=${dia.fecha}&hora=${hora}`} className="boton boton-azul px-4 sm:px-6 sm:text-lg">Reservar {hora.replace(/^0/, '')}</Link>
+              ? <Link href={`/turnos?fecha=${dia.fecha}&hora=${hora}${consultorio ? `&consultorio=${consultorio}` : ''}`} className="boton boton-azul px-4 sm:px-6 sm:text-lg">Reservar {hora.replace(/^0/, '')}</Link>
               : <p className="text-sm leading-snug sm:text-base">{libres === 1 ? 'Queda 1 horario libre' : `${libres} horarios libres`}</p>}
           </div>
         </div>

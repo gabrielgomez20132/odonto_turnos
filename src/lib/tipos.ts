@@ -2,13 +2,11 @@ export type EstadoTurno = 'pendiente' | 'confirmado' | 'atendido' | 'ausente' | 
 export type Origen = 'web' | 'whatsapp' | 'consultorio'
 
 export type Configuracion = {
+  odontologo_id: number
+  slug: string
   nombre_consultorio: string
   nombre_profesional: string
   matricula: string
-  presentacion: string
-  direccion: string
-  localidad: string
-  mapa_url: string
   telefono: string
   email: string
   instagram: string
@@ -24,6 +22,17 @@ export type Configuracion = {
   bot_modo: 'siempre' | 'palabras'
   bot_saludo: string
   bot_pausa_horas: number
+  /** Cuántos consultorios activos tiene. Con uno solo, no se pregunta en cuál. */
+  consultorios: number
+}
+
+export type Consultorio = {
+  id: number
+  nombre: string
+  direccion: string
+  localidad: string
+  mapa_url: string
+  activo: boolean
 }
 
 export type ObraSocial = {
@@ -45,10 +54,11 @@ export type Servicio = {
   orden: number
 }
 
-export type Horario = { id: number; dia_semana: number; desde: string; hasta: string }
+export type Horario = { id: number; consultorio_id: number; dia_semana: number; desde: string; hasta: string }
 
 export type Bloqueo = {
   id: number
+  consultorio_id: number | null
   fecha_desde: string
   fecha_hasta: string
   hora_desde: string | null
@@ -70,6 +80,8 @@ export type Paciente = {
 
 export type Turno = {
   id: number
+  odontologo_id: number
+  consultorio_id: number
   token: string
   paciente_id: number
   servicio_id: number
@@ -93,4 +105,8 @@ export type Turno = {
   duracion_min: number
   obra_social: string
   indicaciones: string
+  consultorio: string
+  direccion: string
+  localidad: string
+  mapa_url: string
 }

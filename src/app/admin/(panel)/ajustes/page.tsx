@@ -2,11 +2,12 @@ import type { Metadata } from 'next'
 import { FormClave, FormConsultorio, FormReglas } from '@/componentes/admin/form-ajustes'
 import { Encabezado } from '@/componentes/admin/piezas'
 import { configuracion } from '@/lib/catalogo'
+import { exigirSesion } from '@/lib/sesion'
 
 export const metadata: Metadata = { title: 'Ajustes' }
 
 export default async function Pagina() {
-  const c = await configuracion()
+  const c = await configuracion((await exigirSesion()).odontologo_id)
   return (
     <>
       <Encabezado titulo="Ajustes" bajada="Estos datos se muestran en la web y los usa el bot para responder." />

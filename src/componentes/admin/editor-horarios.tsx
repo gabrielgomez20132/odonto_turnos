@@ -11,7 +11,7 @@ import { Mensaje } from './piezas'
 type F = { clave: number; dia_semana: number; desde: string; hasta: string }
 let sig = 1
 
-export function EditorHorarios({ inicial }: { inicial: Horario[] }) {
+export function EditorHorarios({ consultorioId, inicial }: { consultorioId: number; inicial: Horario[] }) {
   const [fs, setFs] = useState<F[]>(() => inicial.map(({ id, dia_semana, desde, hasta }) => ({ clave: -id, dia_semana, desde, hasta })))
   const [e, setE] = useState<Estado>(null)
   const [cambios, setCambios] = useState(false)
@@ -56,7 +56,7 @@ export function EditorHorarios({ inicial }: { inicial: Horario[] }) {
       <div className="mt-4 space-y-3">
         <Mensaje e={e} />
         <button type="button" className="boton boton-azul" disabled={!cambios || guardando} onClick={() => guardar(async () => {
-          const r = await guardarHorarios(fs.map(({ dia_semana, desde, hasta }) => ({ dia_semana, desde, hasta })))
+          const r = await guardarHorarios(consultorioId, fs.map(({ dia_semana, desde, hasta }) => ({ dia_semana, desde, hasta })))
           setE(r); if (r?.ok) setCambios(false)
         })}>Guardar horarios</button>
         <p className="text-sm text-tinta-2">Los turnos ya dados no se mueven aunque cambies el horario.</p>

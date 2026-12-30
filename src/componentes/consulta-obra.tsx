@@ -4,13 +4,13 @@ import Link from 'next/link'
 import { useState } from 'react'
 import type { ObraSocial } from '@/lib/tipos'
 
-export function ConsultaObra({ obras }: { obras: ObraSocial[] }) {
+export function ConsultaObra({ obras, titulo }: { obras: ObraSocial[]; titulo: string }) {
   const [id, setId] = useState(obras[0]?.id)
   const o = obras.find((x) => x.id === id)
   return (
     <div className="grid gap-x-14 gap-y-8 lg:grid-cols-[1.35fr_1fr]">
       <div>
-        <h2 className="text-4xl font-semibold sm:text-5xl">¿Con qué obra social venís?</h2>
+        <h2 className="text-4xl font-semibold sm:text-5xl">{titulo}</h2>
         <ul className="mt-8 flex flex-wrap gap-2.5">
           {obras.map((x) => (
             <li key={x.id}>
