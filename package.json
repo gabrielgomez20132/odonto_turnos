@@ -1,0 +1,45 @@
+{
+  "name": "odonto-turnos",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n web,bot -c blue,green \"next dev\" \"tsx src/bot/index.ts\"",
+    "dev:web": "next dev",
+    "build": "next build",
+    "start": "concurrently -k -n web,bot -c blue,green \"next start\" \"tsx src/bot/index.ts\"",
+    "start:web": "next start",
+    "bot": "tsx src/bot/index.ts",
+    "bot:simular": "tsx scripts/simular-bot.ts",
+    "db:setup": "tsx scripts/db-setup.ts",
+    "db:demo": "tsx scripts/db-demo.ts",
+    "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "baileys": "^7.3.1",
+    "concurrently": "^10.1.0",
+    "lucide-react": "^1.97.0",
+    "mysql2": "^3.27.0",
+    "next": "^16.5.3",
+    "pino": "^10.4.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.18",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2"
+  }
+}

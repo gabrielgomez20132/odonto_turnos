@@ -1,0 +1,93 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter/opsz.css';
+
+/*
+  La paleta sale del consultorio: el rosa de la encía, el blanco del esmalte
+  y el lápiz bicolor rojo/azul con el que se marca un odontograma.
+*/
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-encia: #f5bab4;
+  --color-encia-honda: #e39a94;
+  --color-encia-clara: #fdeeec;
+  --color-azul: #2140c8;
+  --color-azul-hondo: #162c92;
+  --color-azul-claro: #e8ecfc;
+  --color-rojo: #c42836;
+  --color-rojo-claro: #fce8ea;
+  --color-verde: #1b7a4e;
+  --color-verde-claro: #e2f4ea;
+  --color-ambar: #8a5a00;
+  --color-ambar-claro: #fdf1d8;
+  --color-tinta: #1b2250;
+  --color-tinta-2: #555c84;
+  --color-linea: #dcdff0;
+  --color-fondo: #f5f6fc;
+
+  /* Una sola familia, Inter. Los títulos usan su corte óptico grande, más fino y cerrado. */
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-titulo: 'Inter Variable', system-ui, sans-serif;
+
+  /*
+    Pesos: 400 lectura, 500 botones, menús y etiquetas, 600 títulos, nombres y precios.
+    Nada más pesado que 600.
+  */
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  /* Inter se ve más grande que otras fuentes: el espaciado se cierra a medida que crece el cuerpo. */
+  --text-xl--letter-spacing: -0.01em;
+  --text-2xl--letter-spacing: -0.014em;
+  --text-3xl--letter-spacing: -0.017em;
+  --text-4xl--letter-spacing: -0.02em;
+  --text-5xl--letter-spacing: -0.024em;
+  --text-6xl--letter-spacing: -0.028em;
+
+  --radius-diente: 16px 16px 9px 9px;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { @apply bg-white font-sans text-base text-tinta antialiased; line-height: 1.55; font-optical-sizing: auto; }
+  h1, h2, h3 { font-family: var(--font-titulo); font-weight: 600; line-height: 1.14; text-wrap: balance; }
+  strong, b { font-weight: 600; }
+  button, a, summary, select, [role='button'] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--color-azul); outline-offset: 2px; }
+  ::selection { background: var(--color-azul); color: #fff; }
+  dialog::backdrop { background: rgb(27 34 80 / 0.45); }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
+}
+
+@layer components {
+  .boton { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-center font-medium tracking-[-0.006em] transition-colors disabled:opacity-50; }
+  .boton-azul { @apply bg-azul text-white hover:bg-azul-hondo; }
+  .boton-borde { @apply border border-linea bg-white text-tinta hover:border-azul hover:text-azul; }
+  .boton-rojo { @apply bg-rojo text-white hover:brightness-90; }
+  .boton-texto { @apply min-h-11 px-2 text-azul underline-offset-4 hover:underline; }
+  .boton-chico { @apply min-h-9 rounded-lg px-3 py-1.5 text-sm; }
+  .campo { @apply w-full min-h-11 rounded-xl border border-linea bg-white px-3.5 py-2.5 text-tinta placeholder:text-tinta-2/60 focus:border-azul focus:outline-3 focus:outline-offset-0 focus:outline-azul/25; }
+  .campo[aria-invalid='true'] { @apply border-rojo; }
+  .etiqueta { @apply mb-1.5 block text-sm font-medium; }
+  .precio { @apply text-xl font-semibold tabular-nums text-tinta; }
+  .precio-chico { @apply font-semibold tabular-nums text-tinta; }
+}
+
+/* Hero: los dientes */
+.diente { transition: transform 0.16s ease-out; transform-box: fill-box; transform-origin: center; }
+.diente .esmalte { fill: #fff; transition: fill 0.12s; }
+.diente text { fill: var(--color-tinta); font-weight: 600; font-variant-numeric: tabular-nums; transition: fill 0.12s; }
+.diente[data-libre='true'] { cursor: pointer; }
+.diente[data-libre='true']:hover, .diente:focus-visible { transform: scale(1.07); outline: none; }
+.diente:focus-visible .esmalte { stroke: var(--color-azul); stroke-width: 5; }
+.diente[data-elegido='true'] .esmalte { fill: var(--color-azul); }
+.diente[data-elegido='true'] text { fill: #fff; }
+.diente[data-libre='false'] .esmalte { fill: var(--color-encia-honda); opacity: 0.55; }
+.diente[data-libre='false'] text { fill: #7d3f3a; font-weight: 400; }
