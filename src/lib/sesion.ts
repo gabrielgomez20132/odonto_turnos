@@ -43,5 +43,6 @@ export async function exigirSesion(): Promise<Usuario> {
 
 export async function ipCliente() {
   const h = await headers()
-  return h.get('x-forwarded-for')?.split(',')[0].trim() || h.get('x-real-ip') || 'local'
+  // El último valor es el que agrega nuestro proxy; los anteriores los puede inventar quien hace el pedido.
+  return h.get('x-forwarded-for')?.split(',').at(-1)?.trim() || h.get('x-real-ip') || 'local'
 }

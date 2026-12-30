@@ -32,6 +32,16 @@ Para ver la agenda con datos inventados: `npm run db:demo`. Para sacarlos: `npm 
 | `npm run bot:simular` | Charlar con el bot en la terminal, sin WhatsApp |
 | `npm test` | Pruebas (usan una base aparte, `<DB_NAME>_test`) |
 
+## Con Docker
+
+El `docker-compose.yml` levanta la web y el bot. Usa un MySQL que ya exista, conectándose a su red.
+
+1. Crear la base y el usuario, y cargar `db/instalar.sql` una sola vez.
+2. Crear un `.env` en esta carpeta con `DB_PASSWORD`, `APP_URL`, `RED_MYSQL` (la red de Docker donde está MySQL) y, si hace falta, `DB_HOST`, `DB_NAME`, `DB_USER` y `PUERTO`.
+3. `docker compose build && docker compose up -d`
+
+Para actualizar: `git pull && docker compose build && docker compose up -d`. Registros: `docker compose logs -f`.
+
 ## Cómo está armado
 
 ```

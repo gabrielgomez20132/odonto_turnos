@@ -10,6 +10,9 @@ export function opcionesConexion() {
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD || '',
     charset: 'utf8mb4',
+    // MySQL 8 pide la clave pública del servidor para validar la contraseña. En la misma máquina o red de
+    // Docker alcanza con pedírsela; si la base está en otro servidor, usar DB_SSL=true para cifrar la conexión.
+    ...(process.env.DB_SSL === 'true' ? { ssl: {} } : { allowPublicKeyRetrieval: true }),
   }
 }
 

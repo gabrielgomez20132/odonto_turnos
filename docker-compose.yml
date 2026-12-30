@@ -1,0 +1,46 @@
+# Web y bot de WhatsApp. Usan el MySQL y el nginx-proxy que ya corren en el servidor.
+# Los valores salen del archivo .env que está en esta misma carpeta.
+# Los servicios llevan nombre largo a propósito: comparten red con otros proyectos y "web" o "app" chocarían.
+name: odonto_turnos
+
+x-comun: &comun
+  image: odonto_turnos:latest
+  init: true
+  restart: unless-stopped
+  environment:
+    DB_HOST: ${DB_HOST:-mysql}
+    DB_PORT: ${DB_PORT:-3306}
+    DB_NAME: ${DB_NAME:-odonto_turnos}
+    DB_USER: ${DB_USER:-odonto_turnos}
+    DB_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en el archivo .env}
+    APP_URL: ${APP_URL:?Falta APP_URL en el archivo .env}
+    APP_TIMEZONE: America/Argentina/Catamarca
+  networks: [mysql]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  odonto_turnos_web:
+    <<: *comun
+    build: .
+    container_name: odonto_turnos_web
+    ports:
+      - "172.17.0.1:${PUERTO:-9024}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/icon.svg').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+
+  odonto_turnos_bot:
+    <<: *comun
+    pull_policy: never # usa la imagen que construye la web
+    container_name: odonto_turnos_bot
+    command: ["node", "--import", "tsx", "src/bot/index.ts"]
+    depends_on: [odonto_turnos_web]
+
+networks:
+  mysql:
+    external: true
+    name: ${RED_MYSQL:?Falta RED_MYSQL en el archivo .env}

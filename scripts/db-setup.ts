@@ -6,7 +6,8 @@ import { ejecutar, opcionesConexion, pool } from '../src/lib/db'
 import { feriados } from '../src/lib/feriados'
 import { hoy } from '../src/lib/fechas'
 
-if (!existsSync('.env')) {
+// Con Docker las variables llegan del entorno y no hace falta el archivo.
+if (!process.env.DB_HOST && !existsSync('.env')) {
   copyFileSync('.env.example', '.env')
   console.log('Creé el archivo .env a partir de .env.example. Si tu MySQL usa otra contraseña, cambiala ahí.')
 }
