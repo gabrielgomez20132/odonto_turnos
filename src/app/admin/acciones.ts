@@ -290,12 +290,18 @@ export async function comandoWhatsApp(comando: 'vincular' | 'desvincular'): Prom
   return { ok: '' }
 }
 
-export async function chatBot(jid: string, que: 'silenciar' | 'reanudar'): Promise<Estado> {
+export async function chatBot(jid: string, que: 'silenciar' | 'reanudar' | 'atendido'): Promise<Estado> {
   const { odontologo_id: od } = await exigirSesion()
+  if (que === 'atendido') {
+    return intentar(async () => {
+      await ejecutar('UPDATE wa_conversaciones SET pide_atencion = NULL WHERE odontologo_id = ? AND jid = ?', [od, String(jid)])
+      return 'Listo, ya no figura como pendiente.'
+    })
+  }
   return intentar(async () => {
     await ejecutar(que === 'silenciar'
       ? 'UPDATE wa_conversaciones SET silenciado = 1, paso = NULL, datos = NULL WHERE odontologo_id = ? AND jid = ?'
-      : 'UPDATE wa_conversaciones SET silenciado = 0, pausado_hasta = NULL WHERE odontologo_id = ? AND jid = ?', [od, String(jid)])
+      : 'UPDATE wa_conversaciones SET silenciado = 0, pausado_hasta = NULL, pide_atencion = NULL WHERE odontologo_id = ? AND jid = ?', [od, String(jid)])
     return que === 'silenciar' ? 'El bot no va a responder más en ese chat.' : 'El bot vuelve a responder en ese chat.'
   })
 }

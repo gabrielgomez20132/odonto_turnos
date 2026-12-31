@@ -52,7 +52,7 @@ Van en `db/migraciones/` como `002_loquesea.sql` (o `.ts` con `export async func
 ```
 db/migraciones/         esquema y cambios
 src/lib/                reglas: disponibilidad, turnos, altas, página, dominios
-src/bot/                conexion.ts (un WhatsApp por odontólogo), conversacion.ts (el diálogo), tareas.ts (recordatorios)
+src/bot/                conexion.ts (un WhatsApp por odontólogo), conversacion.ts (el diálogo), flujo.ts (motor de los flujos), tareas.ts (recordatorios)
 src/proxy.ts            elige plataforma u odontólogo según el dominio
 src/app/plataforma/     tu dashboard
 src/app/admin/          backoffice del odontólogo
@@ -62,6 +62,15 @@ src/app/(publica)/      página de los pacientes
 - **Separación de datos:** toda función de `src/lib` recibe primero el odontólogo (`od`) y toda consulta filtra por él. El `od` sale del dominio o de la sesión, nunca de lo que manda el navegador. `tests/aislamiento.test.ts` lo verifica.
 - **Un odontólogo, varios consultorios:** los horarios son de cada consultorio, pero un turno en uno ocupa al odontólogo en todos.
 - **La sesión de WhatsApp** de cada uno está en la tabla `wa_sesion`. Quien tenga esa tabla puede usar esos WhatsApp: cuidá los backups.
+
+## Flujos del bot
+
+Cada odontólogo arma los suyos en **Flujos del bot** y el administrador puede cargárselos desde la ficha de cada uno. Se editan con cajas y flechas, se prueban sin mandar nada y el bot usa solo la versión publicada. Sin ningún flujo activo, contesta con la conversación original.
+
+- Se importan y descargan en JSON (`{ name, graph: { nodes, edges } }`). Hay uno listo en `ejemplos/flujo-corto.json`.
+- También acepta los de `break_crm`: "Etiquetar" y "Crear oportunidad" se sacan, y "Chat con IA" pasa a respuestas guardadas.
+- Sacar, ver, cambiar y cancelar turnos son pasos cerrados: un flujo decide cuándo aparecen, no cómo reservan.
+- El paciente siempre puede escribir *menú*, *mis turnos* o *persona*.
 
 ## Sobre WhatsApp
 

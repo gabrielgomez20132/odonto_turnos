@@ -1,0 +1,124 @@
+{
+ "format": "odonto-turnos-flow",
+ "version": 1,
+ "name": "Atención corta",
+ "graph": {
+  "nodes": [
+   {
+    "id": "inicio",
+    "type": "start",
+    "position": {
+     "x": 0,
+     "y": 200
+    },
+    "data": {}
+   },
+   {
+    "id": "menu",
+    "type": "options",
+    "position": {
+     "x": 330,
+     "y": 100
+    },
+    "data": {
+     "text": "¡Hola! 👋 Soy el asistente de *{{consultorio}}* 🦷\n¿En qué te ayudo?",
+     "variable": "",
+     "en_nota": false,
+     "options": [
+      {
+       "id": "sacar",
+       "label": "Sacar un turno"
+      },
+      {
+       "id": "mios",
+       "label": "Ver o cambiar mi turno"
+      },
+      {
+       "id": "info",
+       "label": "Obras sociales y dirección"
+      },
+      {
+       "id": "humano",
+       "label": "Hablar con el consultorio"
+      }
+     ]
+    }
+   },
+   {
+    "id": "turno",
+    "type": "turno",
+    "position": {
+     "x": 720,
+     "y": -110
+    },
+    "data": {
+     "servicio": ""
+    }
+   },
+   {
+    "id": "mios",
+    "type": "mis_turnos",
+    "position": {
+     "x": 720,
+     "y": 60
+    },
+    "data": {}
+   },
+   {
+    "id": "info",
+    "type": "message",
+    "position": {
+     "x": 720,
+     "y": 170
+    },
+    "data": {
+     "text": "Atendemos por:\n{{obras_sociales}}\n\n{{ubicacion}}\n\nPara sacar un turno, escribí *turno* 😊"
+    }
+   },
+   {
+    "id": "persona",
+    "type": "handoff",
+    "position": {
+     "x": 720,
+     "y": 340
+    },
+    "data": {
+     "text": "¡Dale! 🙌 Dejá tu mensaje acá y te responden apenas puedan.",
+     "reason": "Pidió hablar con el consultorio"
+    }
+   }
+  ],
+  "edges": [
+   {
+    "id": "e-inicio|null",
+    "source": "inicio",
+    "target": "menu",
+    "sourceHandle": null
+   },
+   {
+    "id": "e-menu|sacar",
+    "source": "menu",
+    "target": "turno",
+    "sourceHandle": "sacar"
+   },
+   {
+    "id": "e-menu|mios",
+    "source": "menu",
+    "target": "mios",
+    "sourceHandle": "mios"
+   },
+   {
+    "id": "e-menu|info",
+    "source": "menu",
+    "target": "info",
+    "sourceHandle": "info"
+   },
+   {
+    "id": "e-menu|humano",
+    "source": "menu",
+    "target": "persona",
+    "sourceHandle": "humano"
+   }
+  ]
+ }
+}

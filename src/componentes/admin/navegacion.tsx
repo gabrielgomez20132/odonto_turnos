@@ -1,6 +1,6 @@
 'use client'
 
-import { CalendarDays, Clock, ExternalLink, IdCard, LogOut, MapPin, Menu, PanelsTopLeft, Settings, Smile, Users, X } from 'lucide-react'
+import { CalendarDays, Clock, ExternalLink, IdCard, LogOut, MapPin, Menu, PanelsTopLeft, Settings, Smile, Users, Workflow, X } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -15,6 +15,7 @@ const ITEMS = [
   { href: '/admin/tratamientos', texto: 'Tratamientos', Icono: Smile },
   { href: '/admin/pagina', texto: 'Mi página', Icono: PanelsTopLeft },
   { href: '/admin/whatsapp', texto: 'WhatsApp', Icono: IconoWhatsApp },
+  { href: '/admin/bot', texto: 'Flujos del bot', Icono: Workflow },
   { href: '/admin/ajustes', texto: 'Ajustes', Icono: Settings },
 ]
 

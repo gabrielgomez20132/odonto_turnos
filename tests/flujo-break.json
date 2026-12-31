@@ -1,0 +1,18 @@
+{"format":"break-crm-flow","version":1,"name":"Ejemplo break","description":"x","graph":{"nodes":[
+{"id":"start","type":"start","position":{"x":0,"y":0},"data":{}},
+{"id":"ret","type":"returning","position":{"x":200,"y":0},"data":{}},
+{"id":"m","type":"options","position":{"x":400,"y":0},"data":{"variable":"destino","text":"¿Qué te interesa?","options":[{"id":"a","label":"Playa"},{"id":"b","label":"Montaña"},{"id":"c","label":"Hablar"}]}},
+{"id":"q","type":"question","position":{"x":600,"y":0},"data":{"variable":"personas","text":"¿Cuántas personas?","validation":"number","error_text":"Solo el número."}},
+{"id":"c1","type":"condition","position":{"x":800,"y":0},"data":{"variable":"personas","operator":"gt","value":"3"}},
+{"id":"g","type":"message","position":{"x":1000,"y":0},"data":{"text":"Grupo de {{personas}} a {{destino|algún lado}}"}},
+{"id":"s","type":"set_variable","position":{"x":1000,"y":100},"data":{"variable":"tipo","value":"chico"}},
+{"id":"l","type":"create_lead","position":{"x":1200,"y":0},"data":{"stage":"nuevo"}},
+{"id":"t","type":"tag","position":{"x":1400,"y":0},"data":{"tag":"bot"}},
+{"id":"h","type":"handoff","position":{"x":1600,"y":0},"data":{"text":"Te paso con alguien.","reason":"{{destino}} para {{personas}} ({{tipo|grande}})"}},
+{"id":"ia","type":"ai_chat","position":{"x":600,"y":300},"data":{"intro":"Preguntame"}}],
+"edges":[
+{"id":"1","source":"start","target":"ret","sourceHandle":null},{"id":"2","source":"ret","target":"m","sourceHandle":"new"},
+{"id":"3","source":"m","target":"q","sourceHandle":"a"},{"id":"4","source":"m","target":"q","sourceHandle":"b"},{"id":"5","source":"m","target":"ia","sourceHandle":"c"},
+{"id":"6","source":"q","target":"c1","sourceHandle":"next"},{"id":"7","source":"c1","target":"g","sourceHandle":"true"},{"id":"8","source":"c1","target":"s","sourceHandle":"false"},
+{"id":"9","source":"g","target":"l"},{"id":"10","source":"s","target":"l"},{"id":"11","source":"l","target":"t"},{"id":"12","source":"t","target":"h"},
+{"id":"13","source":"ia","target":"h","sourceHandle":"human"},{"id":"14","source":"m","target":"nada","sourceHandle":"a"}]}}

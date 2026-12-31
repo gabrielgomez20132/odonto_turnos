@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import Link from 'next/link'
+import { consultarUno } from '@/lib/db'
 import { Refresco } from '@/componentes/admin/refresco'
 import { PanelTurno } from '@/componentes/admin/panel-turno'
 import { Insignia } from '@/componentes/admin/piezas'
@@ -17,10 +18,11 @@ export default async function Agenda({ searchParams }: PageProps<'/admin'>) {
   const fecha = esFecha(p.fecha) ? p.fecha : hoy()
   const semana = p.vista === 'semana'
   const [desde, hasta] = semana ? [lunesDe(fecha), sumarDias(lunesDe(fecha), 6)] : [fecha, fecha]
-  const [turnos, hs, bs, pendientes, elegido, wa, cfg, todos] = await Promise.all([
+  const [turnos, hs, bs, pendientes, elegido, wa, cfg, todos, esperan] = await Promise.all([
     turnosEntre(od, desde, hasta), horarios(od), bloqueos(od, desde, hasta),
     turnosEntre(od, hoy(), sumarDias(hoy(), 400)).then((x) => x.filter((t) => t.estado === 'pendiente')),
     p.turno ? turnoPorId(od, Number(p.turno)) : null, whatsappConectado(od), configuracion(od), consultorios(od),
+    consultarUno<{ n: number }>('SELECT COUNT(*) AS n FROM wa_conversaciones WHERE odontologo_id = ? AND pide_atencion IS NOT NULL', [od]).then((x) => x!.n),
   ])
   // El nombre del consultorio solo se muestra si hay más de uno.
   const cs = todos.filter((c) => c.activo).length > 1 ? todos : []
@@ -48,6 +50,11 @@ export default async function Agenda({ searchParams }: PageProps<'/admin'>) {
         <Link href={`/admin/turnos/nuevo?fecha=${fecha < hoy() ? hoy() : fecha}`} className="boton boton-azul px-4"><Plus className="size-5" aria-hidden /> Nuevo turno</Link>
       </div>
 
+      {esperan > 0 && (
+        <p className="mb-5 rounded-xl bg-ambar-claro px-4 py-3">
+          {esperan === 1 ? 'Una persona espera' : `${esperan} personas esperan`} que le{esperan === 1 ? '' : 's'} respondas por WhatsApp. <Link href="/admin/whatsapp" className="font-medium text-azul underline underline-offset-4">Ver quién</Link>
+        </p>
+      )}
       {!wa && (
         <p className="mb-5 rounded-xl bg-encia-clara px-4 py-3">
           WhatsApp no está conectado: el bot no responde y no salen avisos ni recordatorios. <Link href="/admin/whatsapp" className="font-medium text-azul underline underline-offset-4">Vincular WhatsApp</Link>

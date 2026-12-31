@@ -92,3 +92,9 @@
 .diente[data-elegido='true'] text { fill: #fff; }
 .diente[data-libre='false'] .esmalte { fill: var(--color-encia-honda); opacity: 0.55; }
 .diente[data-libre='false'] text { fill: var(--color-ocupado); font-weight: 400; }
+
+/* Editor de flujos: los controles del lienzo con los colores del sistema */
+.react-flow { --xy-controls-button-color: var(--color-tinta); --xy-controls-button-color-hover: var(--color-azul); --xy-minimap-background-color: #fff; --xy-edge-stroke-selected: var(--color-azul); }
+.react-flow__edge.selected .react-flow__edge-path { stroke: var(--color-azul) !important; stroke-width: 2.75 !important; }
+.react-flow__handle:hover, .react-flow__handle.connectingto { background: var(--color-azul) !important; }
+@media (pointer: coarse) { .react-flow__handle::after { content: ''; position: absolute; inset: -12px; } }

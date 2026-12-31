@@ -4,13 +4,19 @@ import { disponibilidad } from '@/lib/disponibilidad'
 import { duracion, faltanMinutos, fechaCorta, fechaLarga, fechaRelativa, hoy, mayuscula, sumarDias } from '@/lib/fechas'
 import { datosTurno, lugar } from '@/lib/mensajes'
 import { normalizarTelefono } from '@/lib/telefono'
+import { ACLARACION, type DatosPaso, type Grafo, type Nodo } from '@/lib/flujo-modelo'
+import { buscarRespuesta, flujoActivo, textoObras, textoUbicacion, variables } from '@/lib/flujos'
 import type { Configuracion, Paciente, Turno } from '@/lib/tipos'
 import { cancelarTurno, crearTurno, ErrorTurno, marcarAsistencia, proximosPorTelefono, reprogramarTurno, turnoPorId } from '@/lib/turnos'
 import { dniValido, nombreValido } from '@/lib/validar'
+import { completar, continuar, estadoNuevo, iniciar, recibir, type Efectos, type EstadoFlujo } from './flujo'
 import { elegir, esNo, esSi, leerDia, leerHora, listar, plano, type Opcion } from './texto'
 
 // Motor de la conversación. No sabe nada de WhatsApp: recibe un texto y devuelve respuestas.
-// Por eso se puede probar desde la terminal con "npm run bot:simular".
+// Por eso se puede probar desde la terminal con "npm run bot:simular" y desde el editor de flujos.
+//
+// Hay dos maneras de conversar: la original (menú fijo) y la de un flujo armado por el odontólogo.
+// Las dos usan los mismos pasos para sacar, cambiar y cancelar turnos, que un flujo no puede desarmar.
 
 export type Entrada = {
   /** Odontólogo dueño del WhatsApp que recibió el mensaje. */
@@ -41,9 +47,20 @@ type Datos = {
   /** Turno que se está cambiando de horario. */
   cambiar?: number
   fallos?: number
+  /** Solo al leer y guardar: viaja en la misma columna. */
+  flujo?: Conv['flujo']
 }
-type Conv = { paso: string | null; datos: Datos }
-type Ctx = Entrada & { cfg: Configuracion; conv: Conv }
+type Conv = { paso: string | null; datos: Datos; flujo?: EstadoFlujo & { id: number; turno?: number } }
+type Situacion = 'open' | 'known' | 'new'
+type Ctx = Entrada & {
+  cfg: Configuracion; conv: Conv
+  /** Prueba desde el editor: usa la agenda real, pero no escribe nada. */
+  prueba?: { situacion: Situacion }
+  /** Tratamiento que ya eligió el flujo: no se pregunta. */
+  servicioFijo?: string
+  /** Se completa al reservar, para que el flujo sepa por dónde seguir. */
+  reservado?: number
+}
 
 const VENCE_MIN = 45
 const DIAS_POR_PAGINA = 6
@@ -67,25 +84,42 @@ export async function procesar(e: Entrada): Promise<string[]> {
   if (fila?.pausado && !recordado) return []
 
   const conv: Conv = fila && !fila.vencida ? { paso: fila.paso, datos: JSON.parse(fila.datos || '{}') } : { paso: null, datos: {} }
-  if (!recordado && !conv.paso && cfg.bot_modo === 'palabras' && !PALABRAS.test(t)) return []
+  conv.flujo = conv.datos.flujo
+  delete conv.datos.flujo
+  const enCurso = conv.paso || conv.flujo?.nodo
+  if (!recordado && !enCurso && cfg.bot_modo === 'palabras' && !PALABRAS.test(t) && !(await buscarRespuesta(e.od, e.texto, false))) return []
 
   const ctx: Ctx = { ...e, cfg, conv }
-  const r = recordado ?? await responder(ctx, t)
+  const flujo = recordado ? null : await flujoActivo(e.od)
+  const r = recordado ?? (flujo ? await responderConFlujo(ctx, t, flujo) : await responder(ctx, t))
   await guardar(ctx)
   return r
 }
 
+/** Prueba un flujo desde el editor. No guarda la charla, no reserva y no avisa: el estado va y viene con la pantalla. */
+export async function probar(od: number, grafo: Grafo, texto: string | null, estado: unknown, situacion: Situacion): Promise<{ respuestas: string[]; estado: unknown; nodo: string | null }> {
+  const cfg = await configuracion(od)
+  // Se copia al entrar: si una acción de servidor devuelve el mismo objeto que recibió, al navegador le vuelve el suyo, sin los cambios.
+  const conv = structuredClone(estado as Conv | null) ?? { paso: null, datos: {} }
+  const c: Ctx = { od, jid: 'prueba', telefono: TELEFONO_PRUEBA, nombre: 'Laura', texto: texto ?? '', cfg, conv, prueba: { situacion } }
+  const respuestas = await responderConFlujo(c, plano(texto ?? 'hola'), { id: 0, grafo })
+  return { respuestas, estado: c.conv, nodo: c.conv.flujo?.nodo ?? null }
+}
+const TELEFONO_PRUEBA = '5490000000000'
+
 async function guardar(c: Ctx) {
+  if (c.prueba) return
   await ejecutar(
     `INSERT INTO wa_conversaciones (odontologo_id, jid, telefono, nombre, paso, datos, atendido, ultimo_en) VALUES (?, ?, ?, ?, ?, ?, 1, UTC_TIMESTAMP())
      ON DUPLICATE KEY UPDATE telefono = COALESCE(VALUES(telefono), telefono), nombre = VALUES(nombre),
        paso = VALUES(paso), datos = VALUES(datos), atendido = 1, ultimo_en = VALUES(ultimo_en)`,
-    [c.od, c.jid, c.telefono, c.nombre.slice(0, 120), c.conv.paso, JSON.stringify(c.conv.datos)])
+    [c.od, c.jid, c.telefono, c.nombre.slice(0, 120), c.conv.paso, JSON.stringify({ ...c.conv.datos, flujo: c.conv.flujo })])
 }
 
 /** El odontólogo respondió desde su celular: el bot se calla un rato en ese chat. */
 export async function pausar(od: number, jid: string, telefono: string | null) {
   const cfg = await configuracion(od)
+  await ejecutar('UPDATE wa_conversaciones SET pide_atencion = NULL WHERE odontologo_id = ? AND jid = ?', [od, jid])
   if (!cfg.bot_pausa_horas) return
   // Queda anotado aunque el bot nunca haya hablado con esta persona: si el odontólogo le escribió
   // primero, el bot no debe meterse. Esas filas se borran solas al terminar la pausa.
@@ -94,7 +128,7 @@ export async function pausar(od: number, jid: string, telefono: string | null) {
      ON DUPLICATE KEY UPDATE pausado_hasta = VALUES(pausado_hasta), paso = NULL, datos = NULL`, [od, jid, telefono, cfg.bot_pausa_horas])
 }
 
-const ir = (c: Ctx, paso: string | null, datos: Datos = {}) => { c.conv = { paso, datos } }
+const ir = (c: Ctx, paso: string | null, datos: Datos = {}) => { c.conv = { ...c.conv, paso, datos } }
 
 async function respuestaARecordatorio(od: number, telefono: string, t: string): Promise<string[] | null> {
   const confirma = /^(si )?(confirmo|confirmado|confirmar|si confirmo|si voy|voy)$/.test(t)
@@ -115,6 +149,122 @@ async function respuestaARecordatorio(od: number, telefono: string, t: string): 
   }
 }
 
+// ── Flujo del odontólogo ────────────────────────────────────────────
+
+const CORTESIA = /^(ok|oka|okey|dale|listo|perfecto|genial|buenisimo|bueno|muchas gracias|gracias|mil gracias|ok gracias|dale gracias|listo gracias|chau|hasta luego|saludos)$/
+
+async function responderConFlujo(c: Ctx, t: string, f: { id: number; grafo: Grafo }): Promise<string[]> {
+  const g = f.grafo
+  const dichos: string[] = []
+  const empieza = c.conv.flujo?.id !== f.id
+  const e = empieza ? { ...estadoNuevo(), id: f.id } : c.conv.flujo!
+  if (empieza) c.conv = { paso: null, datos: {} }
+  c.conv.flujo = e
+
+  // Los datos del consultorio se leen siempre frescos; en la charla se guarda solo lo que respondió el paciente.
+  let base: Record<string, string> = {}
+  let situacion: Situacion = 'new'
+  const cargar = async () => {
+    const propias = Object.fromEntries(Object.entries(e.vars).filter(([k, v]) => base[k] !== v))
+    const x = await variables(c.od, c.prueba ? null : c.telefono, c.nombre)
+    base = x.vars
+    situacion = c.prueba?.situacion ?? x.situacion
+    if (c.prueba?.situacion === 'open') base.proximo_turno = 'viernes 15 de enero a las 10:00'
+    e.vars = { ...base, ...propias }
+  }
+  await cargar()
+
+  const nodo = (id: string | null) => g.nodes.find((n) => n.id === id)
+  const actual = nodo(e.nodo)
+  const fijar = (n: Nodo | undefined) => { c.servicioFijo = n?.type === 'turno' ? (n.data as DatosPaso['turno']).servicio : undefined }
+  fijar(actual)
+
+  /** Mientras el paso de turnos no termina devuelve null; al terminar, por dónde sigue. */
+  const salida = () => {
+    if (c.conv.paso && c.conv.paso !== 'menu') return null
+    ir(c, null)
+    if (!c.reservado) return 'no'
+    e.turno = c.reservado
+    return 'hecho'
+  }
+  const fx: Efectos = {
+    decir: (x) => { if (x.trim() && dichos.length < 12) dichos.push(x.trim().replace(/\n{3,}/g, '\n\n')) },
+    informar: (tipo) => (tipo === 'obras' ? textoObras(c.od) : textoUbicacion(c.od)),
+    async bloque(n) {
+      fijar(n)
+      if (c.prueba && n.type === 'mis_turnos') { dichos.push(`${ACLARACION}Acá el paciente ve sus turnos y los cambia o cancela.`); return 'no' }
+      dichos.push(...(n.type === 'turno' ? await empezarReserva(c) : await misTurnos(c)))
+      return salida()
+    },
+    derivar: (motivo) => derivar(c, motivo, dichos),
+    respuestaGuardada: (x) => buscarRespuesta(c.od, x, !c.prueba),
+    situacion: async () => situacion,
+  }
+  /** Entra a un paso de turnos sin pasar por el menú, exista o no en el flujo. */
+  const atajo = async (tipo: 'turno' | 'mis_turnos') => {
+    const n = g.nodes.find((x) => x.type === tipo) as Nodo<'turno' | 'mis_turnos'> | undefined
+    ir(c, null)
+    e.nodo = n?.id ?? null
+    e.fallos = 0
+    const s = await fx.bloque(n ?? ({ id: '', type: tipo, position: { x: 0, y: 0 }, data: { servicio: '' } } as Nodo<'turno'>))
+    if (s !== null) await cargar().then(() => continuar(g, e, fx, s))
+  }
+
+  const escribe = actual?.type === 'question' && !c.conv.paso // está contestando algo libre: solo "menú" lo interrumpe
+  if (/^menu$/.test(t) || (!escribe && /^(inicio|volver|0|salir|empezar)$/.test(t))) {
+    ir(c, null)
+    // "Preguntas libres" tiene su propia salida para volver.
+    const vuelve = actual?.type === 'preguntas' && g.edges.find((x) => x.source === actual.id && x.sourceHandle === 'next')
+    if (vuelve) await continuar(g, e, fx, 'next')
+    else { delete e.turno; await iniciar(g, e, fx) }
+  } else if (!escribe && /^(persona|humano|hablar con (una persona|alguien))$/.test(t)) {
+    ir(c, null)
+    e.nodo = null
+    dichos.push(DEJA_MENSAJE)
+    await derivar(c, 'Pidió hablar con una persona', dichos)
+  } else if (c.conv.paso) {
+    // En medio de un paso de turnos: responde la parte fija del bot.
+    dichos.push(...await responder(c, t))
+    const s = salida()
+    if (s !== null) { await cargar(); await continuar(g, e, fx, s) }
+  } else if (!escribe && /^(ver )?(mis turnos|mi turno)$/.test(t)) {
+    await atajo('mis_turnos')
+  } else if (actual) {
+    await recibir(g, e, fx, c.texto)
+  } else if (!empieza && /^(sacar |quiero |necesito )?(un |otro )?turno$/.test(t)) {
+    await atajo('turno')
+  } else if (!empieza && CORTESIA.test(t)) {
+    return [] // se despidió: no hace falta volver a saludarlo
+  } else {
+    const guardada = /\bturnos?\b/.test(t) ? null : await fx.respuestaGuardada(c.texto)
+    if (guardada) dichos.push(`${completar(guardada, e.vars)}\n\n_Escribí *menú* para ver las opciones._`)
+    else { delete e.turno; await iniciar(g, e, fx) }
+  }
+
+  await anotarEnTurno(c, e)
+  e.vars = Object.fromEntries(Object.entries(e.vars).filter(([k, v]) => base[k] !== v))
+  return dichos
+}
+
+const notaDe = (e?: EstadoFlujo) => (e?.notas ?? []).map((n) => (n.p ? `${n.p} ${n.r}` : n.r)).join('\n').slice(0, 500)
+/** Si el flujo siguió preguntando después de reservar, esas respuestas también van al turno. */
+async function anotarEnTurno(c: Ctx, e: NonNullable<Conv['flujo']>) {
+  if (c.prueba || !e.turno || !e.notas.length) return
+  await ejecutar('UPDATE turnos SET nota = ? WHERE odontologo_id = ? AND id = ?', [notaDe(e), c.od, e.turno])
+}
+
+const DEJA_MENSAJE = 'Dale. Dejá tu mensaje acá y te responden personalmente apenas puedan. Mientras tanto yo no contesto en este chat.'
+
+/** El bot se calla en este chat y queda avisado en el backoffice. */
+async function derivar(c: Ctx, motivo: string, dichos: string[]) {
+  if (c.prueba) { dichos.push(`${ACLARACION}El bot se calla en este chat y te avisa: "${motivo}".`); return }
+  await guardar(c)
+  await ejecutar('UPDATE wa_conversaciones SET pide_atencion = ?, pausado_hasta = UTC_TIMESTAMP() + INTERVAL ? HOUR WHERE odontologo_id = ? AND jid = ?',
+    [motivo.slice(0, 300), Math.max(c.cfg.bot_pausa_horas, 1), c.od, c.jid])
+}
+
+// ── Conversación original ───────────────────────────────────────────
+
 async function responder(c: Ctx, t: string): Promise<string[]> {
   if (/^(menu|inicio|volver|0|salir|empezar)$/.test(t)) return menu(c)
   const paso = c.conv.paso
@@ -122,13 +272,18 @@ async function responder(c: Ctx, t: string): Promise<string[]> {
   // Atajos que valen al empezar o desde el menú, para quien escribe una frase en vez de un número.
   if (!paso || paso === 'menu') {
     const porNumero = c.conv.datos.opciones && /^\d+$/.test(t) ? elegir(t, c.conv.datos.opciones)?.valor : null
+    let guardada: string | null = null
     const intencion = porNumero
       ?? (/\b(cancelar|cambiar|reprogramar|mover|mis turnos|mi turno|anular)\b/.test(t) ? 'mios'
+        : !/\bturno\b/.test(t) && !/^\d+$/.test(t) && (guardada = await buscarRespuesta(c.od, c.texto)) ? 'guardada'
         : /\bobras? social|osep|osde|swiss|swift|pami|particular\b/.test(t) && !/\bturno\b/.test(t) ? 'obras'
         : /\b(direccion|donde (queda|esta|estan|atienden)|ubicacion|horarios?|a que hora)\b/.test(t) && !/\bturno\b/.test(t) ? 'lugar'
         : /\b(hablar|persona|humano|doctor|doctora|secretaria|consulta)\b/.test(t) && !/\bturno\b/.test(t) ? 'humano'
         : /\b(turno|cita|sacar|reservar)\b/.test(t) ? 'sacar' : null)
     switch (intencion) {
+      case 'guardada':
+        ir(c, 'menu', { opciones: MENU })
+        return [`${completar(guardada!, (await variables(c.od, c.telefono, c.nombre)).vars)}${VOLVER}`]
       case 'sacar': return empezarReserva(c)
       case 'mios': return misTurnos(c)
       case 'obras': return verObras(c)
@@ -162,7 +317,7 @@ function noEntendi(c: Ctx, ayuda: string): string[] {
   const fallos = (c.conv.datos.fallos ?? 0) + 1
   c.conv.datos.fallos = fallos
   const lista = c.conv.datos.opciones?.length ? `\n\n${listar(c.conv.datos.opciones)}` : ''
-  return [`${ayuda}${lista}${fallos >= 2 ? '\n\n_Si preferís que te atienda una persona, escribí *menú* y elegí "Hablar con el consultorio"._' : ''}`]
+  return [`${ayuda}${lista}${fallos >= 2 ? '\n\n_Si preferís que te atienda una persona, escribí ' + (c.conv.flujo ? '*persona*' : '*menú* y elegí "Hablar con el consultorio"') + '._' : ''}`]
 }
 
 // ── Menú e información ──────────────────────────────────────────────
@@ -200,10 +355,8 @@ async function verLugar(c: Ctx) {
 
 async function humano(c: Ctx) {
   ir(c, null)
-  await guardar(c)
-  await ejecutar('UPDATE wa_conversaciones SET pausado_hasta = UTC_TIMESTAMP() + INTERVAL ? HOUR WHERE odontologo_id = ? AND jid = ?',
-    [Math.max(c.cfg.bot_pausa_horas, 1), c.od, c.jid])
-  return ['Dale. Dejá tu mensaje acá y te responden personalmente apenas puedan. Mientras tanto yo no contesto en este chat.']
+  await derivar(c, 'Pidió hablar con el consultorio', [])
+  return [DEJA_MENSAJE]
 }
 
 // ── Sacar un turno ──────────────────────────────────────────────────
@@ -227,9 +380,11 @@ async function elegirQuien(c: Ctx) {
   return pedirServicio(c, o.valor === 'otra' ? {} : { pacienteId: Number(o.valor) })
 }
 
-async function pedirServicio(c: Ctx, d: Datos) {
+async function pedirServicio(c: Ctx, d: Datos): Promise<string[]> {
   const opciones = (await servicios(c.od, true)).map((s) => ({ valor: String(s.id), texto: s.nombre, extra: duracion(s.duracion_min) }))
   if (!opciones.length) { ir(c, null); return ['Por ahora no estamos dando turnos por acá. Dejá tu mensaje y te respondemos.'] }
+  const fijo = c.servicioFijo && opciones.find((x) => plano(x.texto) === plano(c.servicioFijo!))
+  if (fijo) return pedirObra(c, { ...d, servicioId: Number(fijo.valor) })
   ir(c, 'servicio', { ...d, opciones })
   return [`¿Qué necesitás hacerte?\n\n${listar(opciones)}\n\n_Si no estás seguro, elegí la consulta._`]
 }
@@ -237,8 +392,12 @@ async function pedirServicio(c: Ctx, d: Datos) {
 async function elegirServicio(c: Ctx) {
   const o = elegir(c.texto, c.conv.datos.opciones!)
   if (!o) return noEntendi(c, 'No te entendí. Respondé con el número del tratamiento:')
+  return pedirObra(c, { ...c.conv.datos, fallos: 0, servicioId: Number(o.valor) })
+}
+
+async function pedirObra(c: Ctx, d: Datos) {
   const opciones = (await obrasSociales(c.od, true)).map((s) => ({ valor: String(s.id), texto: s.nombre }))
-  ir(c, 'obra', { ...c.conv.datos, fallos: 0, servicioId: Number(o.valor), opciones })
+  ir(c, 'obra', { ...d, opciones })
   return [`¿Con qué obra social te atendés?\n\n${listar(opciones)}`]
 }
 
@@ -392,13 +551,19 @@ async function confirmar(c: Ctx): Promise<string[]> {
   if (o === 'dia') return ofrecerDias(c, { ...d, fallos: 0, fecha: undefined, hora: undefined, desde: undefined })
   if (o === 'no') { ir(c, null); return ['Sin problema, no reservé nada. Cuando quieras, escribí *turno*.'] }
   if (o !== 'si') return noEntendi(c, 'Respondé con el número:')
+  if (c.prueba) {
+    ir(c, null)
+    c.reservado = -1
+    return [`${ACLARACION}Acá se reserva el turno del ${fechaLarga(d.fecha!)} a las ${d.hora} y el paciente recibe los datos. En la prueba no se reservó nada.${notaDe(c.conv.flujo) ? `\n\nEn el turno vas a ver esta nota:\n${notaDe(c.conv.flujo)}` : ''}`]
+  }
   try {
     const t = await crearTurno(c.od, {
       consultorioId: d.consultorioId!, servicioId: d.servicioId!, obraSocialId: d.obraSocialId!, fecha: d.fecha!, hora: d.hora!,
       paciente: { id: d.pacienteId, nombre: d.nombre, dni: d.dni, nroCredencial: d.credencial },
-      telefono: c.telefono ?? d.telefono ?? null, origen: 'whatsapp',
+      telefono: c.telefono ?? d.telefono ?? null, origen: 'whatsapp', nota: notaDe(c.conv.flujo),
     })
     ir(c, null)
+    c.reservado = t.id
     return [cierre(t, c.cfg)]
   } catch (e) {
     if (!(e instanceof ErrorTurno)) throw e

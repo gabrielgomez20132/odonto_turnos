@@ -1,12 +1,13 @@
 'use client'
 
+import Link from 'next/link'
 import { guardarBot } from '@/app/admin/acciones'
 import { Campo } from '@/componentes/reserva'
 import type { Configuracion } from '@/lib/tipos'
 import { Mensaje } from './piezas'
 import { useForm } from './use-form'
 
-export function FormBot({ c }: { c: Configuracion }) {
+export function FormBot({ c, conFlujo }: { c: Configuracion; conFlujo: boolean }) {
   const { form, campo, error, estado, guardando } = useForm(guardarBot)
   return (
     <form {...form} className="space-y-6 rounded-2xl bg-white p-5 sm:p-7">
@@ -24,9 +25,10 @@ export function FormBot({ c }: { c: Configuracion }) {
           ))}
         </div>
       </fieldset>
-      <Campo id="bot_saludo" etiqueta="Saludo" ayuda="Después del saludo va el menú con las opciones." opcional error={error('bot_saludo')}>
+      <Campo id="bot_saludo" etiqueta="Saludo" ayuda={conFlujo ? 'Ahora no se usa: tenés un flujo propio activo y el saludo sale de ahí.' : 'Después del saludo va el menú con las opciones.'} opcional error={error('bot_saludo')}>
         <textarea {...campo('bot_saludo', c.bot_saludo)} className="campo min-h-20" placeholder={`Hola, soy el asistente de turnos de ${c.nombre_consultorio}.`} />
       </Campo>
+      <p className="rounded-xl bg-azul-claro px-4 py-3">¿Querés cambiar el menú, sumar preguntas o respuestas? <Link href="/admin/bot" className="font-medium text-azul underline underline-offset-4">Armá tu propio flujo</Link></p>
       <Campo id="bot_pausa_horas" etiqueta="Si contestás vos, el bot se calla en ese chat por (horas)" ayuda="Así no interrumpe cuando estás hablando con un paciente." error={error('bot_pausa_horas')}><input type="number" min={0} max={72} {...campo('bot_pausa_horas', c.bot_pausa_horas)} /></Campo>
       <div className="border-t border-linea pt-6">
         <Casilla n="recordatorio_activo" v={c.recordatorio_activo} t="Mandar recordatorio antes del turno" d="El paciente responde “confirmo” o “cancelo” y lo ves en la agenda. Sale entre las 8 y las 21." />

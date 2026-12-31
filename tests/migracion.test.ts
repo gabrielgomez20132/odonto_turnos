@@ -23,7 +23,7 @@ test('migra los datos de la versión 1 y correr de nuevo no hace nada', async ()
       VALUES ('0123456789abcdef0123456789abcdef', 7, 1, 2, '2027-01-05', '10:00', '10:30', 'confirmado', 'web', NOW(), NOW())`)
   await con.end()
 
-  assert.equal(await migrar(() => {}), 1)
+  assert.equal(await migrar(() => {}), 2)
   const o = await consultarUno<{ id: number; slug: string }>('SELECT * FROM odontologos')
   assert.deepEqual([o!.id, o!.slug], [1, 'dra-ana-perez'])
   const t = await turnoPorToken(1, '0123456789abcdef0123456789abcdef')
